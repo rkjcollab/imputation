@@ -33,7 +33,7 @@ out_dir="${dir}/imputed_clean_maf${maf}_rsq${rsq}"
 mkdir -p "${dir}/imputed_clean_maf${maf}_rsq${rsq}"
 
 # Set filter
-to_filt="((INFO/TYPED = 1 | (INFO/IMPUTED = 1 & INFO/R2 > ${rsq})) & INFO/MAF > ${maf})"
+to_filt="((INFO/TYPED = 1 | (INFO/IMPUTED = 1 & INFO/R2 >= ${rsq})) & INFO/MAF >= ${maf})"
 
 # Filter INFO file, for smaller output with kept variables
     # ((typed OR (imputed & R2)) & MAF)
@@ -50,11 +50,16 @@ if [ "$option" = "gt" ]; then
     # Filter VCF to these IDs using PLINK, keeping GT
     if [ "$chr" = "X" ]; then
         # If chrX, PLINK throws error without sex information
+
+        # VCF sample IDs are FID_IID as written by PLINK 1.9 --recode vcf. Make
+        # temp PSAM with correct IDs instead of using delim which errors when
+        # IDs have internal delim
+        awk 'BEGIN{OFS="\t"; print "#IID","SEX"} {print $1"_"$2, $5}' \
+            "${plink_prefix}.fam" > "${out_dir}/tmp_chr${chr}.psam"
         plink2 --vcf "${in_dir}/chr${chr}.dose.vcf.gz" \
             --export vcf 'bgz' \
             --extract "${out_dir}/chr${chr}_maf${maf}_rsq${rsq}_snps.txt" \
-            --id-delim '_' \
-            --fam "${plink_prefix}.fam" \
+            --psam "${out_dir}/tmp_chr${chr}.psam" \
             --out "${out_dir}/tmp_chr${chr}_clean"
     else
         plink2 --vcf "${in_dir}/chr${chr}.dose.vcf.gz" \
@@ -67,7 +72,8 @@ if [ "$option" = "gt" ]; then
 elif [ "$option" = "all" ]; then
     # Filter VCF to these IDs using bcftools
     # NOTE: will add sex information at conversion to PLINK in later script
-    bcftools view --include ID==@"$snp_list" "${in_dir}/chr${chr}.dose.vcf.gz" \
+    bcftools view --include ID==@"${out_dir}/chr${chr}_maf${maf}_rsq${rsq}_snps.txt" \
+        "${in_dir}/chr${chr}.dose.vcf.gz" \
         -Oz -o "${out_dir}/tmp_chr${chr}_clean.vcf.gz"
 fi
 
