@@ -57,10 +57,10 @@ RUN wget https://s3.amazonaws.com/plink1-assets/plink_linux_x86_64_20260927.zip 
     rm -r plink_linux_x86_64
 
 # plink 2
-RUN wget https://s3.amazonaws.com/plink2-assets/alpha7/plink2_linux_x86_64_20261015.zip && \
-    unzip plink2_linux_x86_64_20261015.zip -d plink2_linux_x86_64/ && \
+RUN wget https://s3.amazonaws.com/plink2-assets/beta1/plink2_linux_x86_64_20261107.zip && \
+    unzip plink2_linux_x86_64_20261107.zip -d plink2_linux_x86_64/ && \
     mv plink2_linux_x86_64/plink2 /usr/local/bin && \
-    rm plink2_linux_x86_64_20261015.zip && \
+    rm plink2_linux_x86_64_20261107.zip && \
     rm -r plink2_linux_x86_64
 
 # Check tool versions at build time
