@@ -21,4 +21,5 @@ dependencies:
   # Development tools
   - conda-forge::r-lintr
   - conda-forge::r-styler
+  - conda-forge::r-testthat
   - conda-forge::pre-commit
