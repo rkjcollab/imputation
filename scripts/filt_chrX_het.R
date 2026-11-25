@@ -1,73 +1,103 @@
 #!/usr/bin/env Rscript
 
+# Script is called by create_initial_input.sh. It checks chrX heterozygosity
+# using PLINK1.9's .hh file, which is produced automatically when the input
+# data contains heterozygous calls where they shouldn't be possible (haploid
+# chromosomes, male X/Y), or there are nonmissing calls for nonmales on the Y
+# chromosome. A text file with one line per error (sorted primarily by variant
+# ID, secondarily by sample ID) with the following three fields: FID, IID,
+# variant ID.
+
 library(argparse)
 
-parser <- ArgumentParser(
-  description = "Rscript filt_chrX_het.R run by create_initial_input.sh.")
+filt_chrx_het <- function(hh_file, n_male, perc_het, log_file) {
+  # Throw error if .hh file does not exist
+  if (!file.exists(hh_file)) {
+    stop("Error: PLINK1.9 .hh file does not exist.")
+  }
 
-# parser$add_argument(
-#   "-h", "--hetx", help="PLINK .hardy.x file path (required)", required=TRUE)
-parser$add_argument(
-  "-i", "--hh", help="PLINK1.9 .hh file path (required)", required=TRUE)
-parser$add_argument(
-  "-m", "--n-male", help="Number males in dataset (required)", required=TRUE)
-parser$add_argument(
-  "-p", "--perc-het", help="Percent (0-100) heterozygosity threshold (required)", required=TRUE)
-parser$add_argument(
-  "-l", "--log", help="Create initial input log file (required)", required=TRUE)
+  # Throw error if .hh file is empty
+  if (file.size(hh_file) == 0) {
+    stop("Error: PLINK1.9 .hh file is empty.")
+  }
 
-args <- parser$parse_args()
+  hh <- read.delim(hh_file, header = FALSE, col.names = c("FID", "IID", "ID"))
+  n_male <- as.numeric(n_male)
+  perc_het <- as.numeric(perc_het)
 
-# chrX Heterozygosity ----------------------------------------------------------
+  id_count <- as.data.frame(table(hh$ID), stringsAsFactors = FALSE)
+  names(id_count) <- c("ID", "ID_count")
+  id_count$ID_count <- as.integer(id_count$ID_count)
 
-# Use PLINK1.9's .hh file:
-  # Produced automatically when the input data contains heterozygous calls where
-  # they shouldn't be possible (haploid chromosomes, male X/Y), or there are
-  # nonmissing calls for nonmales on the Y chromosome. A text file with one line
-  # per error (sorted primarily by variant ID, secondarily by sample ID) with
-  # the following three fields: FID, IID, variant ID
+  hh_summ <- data.frame(
+    ID = id_count$ID,
+    ID_count = id_count$ID_count,
+    het_perc = id_count$ID_count / n_male,
+    stringsAsFactors = FALSE
+  )
 
-hh <- read.delim(args$hh, col.names = c("FID", "IID", "ID"))
-n_male <- as.numeric(args$n_male)
-perc_het <- as.numeric(args$perc_het)
+  hh_summ_rm <- hh_summ[hh_summ$het_perc > (perc_het / 100), , drop = FALSE]
+  hh_summ_rm_ct <- length(unique(hh_summ_rm$ID))
 
-id_count <- as.data.frame(table(hh$ID), stringsAsFactors = FALSE)
-names(id_count) <- c("ID", "ID_count")
-id_count$ID_count <- as.integer(id_count$ID_count)
+  log_entry <- data.frame(
+    Category = "Sex-Specific",
+    Description = paste0(
+      "Remove X-chr SNPs with heterozygosity >", perc_het, "% in males"
+    ),
+    Samples = "()",
+    SNPs = paste0("(", hh_summ_rm_ct, ")"),
+    stringsAsFactors = FALSE
+  )
 
-hh_summ <- data.frame(
-  ID = id_count$ID,
-  ID_count = id_count$ID_count,
-  het_perc = id_count$ID_count / n_male,
-  stringsAsFactors = FALSE
-)
+  out_path <- paste0(gsub("\\.hh", "", hh_file), ".txt")
+  write.table(
+    hh_summ_rm$ID,
+    file = out_path,
+    sep = "\t",
+    quote = FALSE,
+    row.names = FALSE,
+    col.names = FALSE
+  )
 
-hh_summ_rm <- hh_summ[hh_summ$het_perc > (perc_het / 100), , drop = FALSE]
-hh_summ_rm_ct = length(unique(hh_summ_rm$ID))
+  write.table(
+    log_entry,
+    file = log_file,
+    sep = "\t",
+    quote = FALSE,
+    row.names = FALSE,
+    col.names = FALSE,
+    append = TRUE
+  )
+}
 
-log_entry <- data.frame(
-  Category = "Sex-Specific",
-  Description = paste0("Remove X-chr SNPs with heterozygosity >", perc_het, "% in males"),
-  Samples = "()",
-  SNPs = paste0("(", hh_summ_rm_ct, ")"),
-  stringsAsFactors = FALSE)
+main <- function() {
+  parser <- ArgumentParser(
+    description = "Rscript filt_chrX_het.R run by create_initial_input.sh."
+  )
 
-# Write out --------------------------------------------------------------------
+  parser$add_argument(
+    "-i", "--hh",
+    help = "PLINK1.9 .hh file path (required)", required = TRUE
+  )
+  parser$add_argument(
+    "-m", "--n-male",
+    help = "Number males in dataset (required)", required = TRUE
+  )
+  parser$add_argument(
+    "-p", "--perc-het",
+    help = "Percent (0-100) heterozygosity threshold (required)",
+    required = TRUE
+  )
+  parser$add_argument(
+    "-l", "--log",
+    help = "Create initial input log file (required)", required = TRUE
+  )
 
-out_path <- paste0(gsub("\\.hh", "", args$hh), ".txt")
-write.table(
-  hh_summ_rm$ID,
-  file = out_path,
-  sep="\t",
-  quote=F,
-  row.names=F,
-  col.names=F)
+  args <- parser$parse_args()
 
-write.table(
-  log_entry,
-  file = args$log,
-  sep = "\t",
-  quote = F,
-  row.names = F,
-  col.names = F,
-  append = T)
+  filt_chrx_het(args$hh, args$n_male, args$perc_het, args$log)
+}
+
+if (sys.nframe() == 0) {
+  main()
+}

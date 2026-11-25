@@ -10,7 +10,7 @@ library(argparse)
 get_strand_amb_SNPs <- function(bim_file) { # nolint: object_name_linter
   # Throw error if bim file is empty
   if (file.size(bim_file) == 0) {
-    stop("BIM file is empty")
+    stop("Error: BIM file is empty.")
   }
 
   bim <- read.table(bim_file, stringsAsFactors = FALSE)

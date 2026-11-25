@@ -8,14 +8,14 @@ library(argparse)
 filt_mono <- function(afreq_file, log_file) {
   # Throw error if .afreq file is empty
   if (file.size(afreq_file) == 0) {
-    stop("PLINK2 .afreq file is empty")
+    stop("Error: PLINK2 .afreq file is empty.")
   }
 
   afreq <- read.delim(afreq_file)
 
   # Throw error if ALT_FREQS column is missing
   if (!"ALT_FREQS" %in% colnames(afreq)) {
-    stop("ALT_FREQS column is missing from .afreq file")
+    stop("Error: ALT_FREQS column is missing from .afreq file.")
   }
 
   afreq_rm <- afreq[afreq$ALT_FREQS == 0, ]
