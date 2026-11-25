@@ -1,2 +1,7 @@
-source("../../scripts/get_strand_amb_SNPs.R")
+source("../../scripts/dedup_miss.R")
+source("../../scripts/filt_chrX_het.R")
 source("../../scripts/filt_mono.R")
+source("../../scripts/get_strand_amb_SNPs.R")
+source("../../scripts/get_strand_flip_snp_names.R")
+source("../../scripts/sex_check.R")
+source("../../scripts/update_pos.R")
