@@ -725,4 +725,4 @@ echo -e "Imputation-Prep\tRemove ambiguous A/T C/G SNPs\t()\t(${ct_ambig_rm})" >
 echo -e "Summary\tFinal data counts\t${ct_samp_final}\t${ct_var_final}" >> "$log_file"
 
 # Cleanup
-rm ${out_dir}/tmp_*
+find "$out_dir" -maxdepth 1 -type f -name 'tmp_*' -delete

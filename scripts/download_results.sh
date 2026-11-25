@@ -3,6 +3,12 @@
 # TO NOTE: Need to use different host paths to retreive job/file information
 # then to make downloadable links.
 
+# TO NOTE: Files download to a tmp_download_<job_id> folder and are only moved
+# to out_dir once all downloads succeed.
+
+set -e
+set -u
+
 # Parse args
 while getopts "i:c:o:j:" opt; do
   case $opt in
@@ -43,6 +49,12 @@ jq -r --arg host "$host_d" '.outputParams[].files[] | "\($host)/share/results/\(
 # Download with aria2 (recommended by server)
 # Raise --min-split-size to avoid hitting imputation server download limit
 #TODO: may need to switch back to wget or curl, this is not working well
+download_dir="${out_dir}/tmp_download_${job_id}"
+mkdir -p "$download_dir"
 aria2c \
   -j 2 -x 2 --split=2 --min-split-size=500M --continue=true \
-  -i "${out_dir}/job_download_links.txt" -d "${out_dir}"
+  -i "${out_dir}/job_download_links.txt" -d "$download_dir"
+
+# All downloads succeeded, so move into out_dir and delete temp folder
+mv "$download_dir"/* "$out_dir"/
+rmdir "$download_dir"

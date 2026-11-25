@@ -1,7 +1,8 @@
 rule download_results:
     threads: 16
+    # Zips are temp files so each is deleted after being unzipped
     output:
-        [f"{out_dir}/imputed/chr_{c}.zip" for c in chr_noY]
+        temp([f"{out_dir}/imputed/chr_{c}.zip" for c in chr_noY])
     log:
         f"{out_dir}/imputed/download_results.log"
     params:
