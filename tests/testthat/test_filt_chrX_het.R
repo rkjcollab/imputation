@@ -48,7 +48,7 @@ test_that(
 
     make_test_hh(hh_file)
 
-    filt_chrX_het(hh_file, n_male, perc_het, log_file)
+    filt_chrx_het(hh_file, n_male, perc_het, log_file)
 
     # Check that the output file exists
     remove_file <- paste0(gsub("\\.hh", "", hh_file), ".txt")
@@ -83,7 +83,7 @@ test_that(
     file.create(hh_file)
 
     expect_error(
-      filt_chrX_het(hh_file, n_male, perc_het, log_file),
+      filt_chrx_het(hh_file, n_male, perc_het, log_file),
       "Error: PLINK1.9 .hh file is empty."
     )
   }
@@ -101,7 +101,7 @@ test_that(
     file.create(log_file)
 
     expect_error(
-      filt_chrX_het(hh_file, n_male, perc_het, log_file),
+      filt_chrx_het(hh_file, n_male, perc_het, log_file),
       "Error: PLINK1.9 .hh file does not exist."
     )
   }
