@@ -1,4 +1,4 @@
-# Helper for create_initial_input.sh tests
+# Helper for qc.sh and create_initial_input.sh tests
 
 # Base dataset
 # Samples: 100 founders
@@ -193,10 +193,11 @@ make_base_snps <- function() {
     make_normal_snps("chr1_norm", 1, 1e6, 20),
     make_normal_snps("chr6_norm", 6, 1e6, 10),
     make_normal_snps("mhc_norm", 6, 29e6, 10),
-    # Chr not in chr list
+    # Chr not in chr list, removed by create_initial_input.sh
     make_normal_snps("chr22_norm", 22, 20e6, 5, removed_at = "chr_subset"),
     list(
-      make_snp("chr0_snp", 0, 0, removed_at = "chr_subset"),
+      # Chr not 1-22, X, or Y, removed by qc.sh
+      make_snp("chr0_snp", 0, 0, removed_at = "qc_chr_subset"),
       # 30/99 missing (31% with S1)
       make_snp("high_miss", 1, 2e6, miss_idx = 1:30, removed_at = "geno_20"),
       make_snp("mono", 1, 2.1e6, counts = c(99, 0, 0), removed_at = "mono"),
