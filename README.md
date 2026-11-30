@@ -14,25 +14,25 @@ Adapted from Michelle Daya's topmed_imputation pipeline.
 ### Apptainer
 
 The apptainer image is built from the Docker image matching this release
-(`ghcr.io/rkjcollab/imputation:1.1.0`). From the top level of this repository
+(`ghcr.io/rkjcollab/imputation:1.2.0`). From the top level of this repository
 run:
 
 ```
 apptainer build envs/env_imputation.sif \
-    docker://ghcr.io/rkjcollab/imputation:1.1.0
+    docker://ghcr.io/rkjcollab/imputation:1.2.0
 ```
 
 ### Docker
 
 To use Docker instead of apptainer, set `cont_engine: "docker"` in the config
-file. The image matching this release (`ghcr.io/rkjcollab/imputation:1.1.0`) is
+file. The image matching this release (`ghcr.io/rkjcollab/imputation:1.2.0`) is
 pulled from GHCR. The image is built for linux/amd64, so it runs under
 emulation (slower) on Apple Silicon Macs. If needed, the image can instead be
 built from the top level of this repository with:
 
 ```
 docker buildx build --platform linux/amd64 \
-    -t ghcr.io/rkjcollab/imputation:1.1.0 - < envs/Dockerfile
+    -t ghcr.io/rkjcollab/imputation:1.2.0 - < envs/Dockerfile
 ```
 
 ### Conda Environment
@@ -57,11 +57,34 @@ development tools (lintr, styler, and pre-commit).
 
 ### Step 1
 
-Copy [config.yml](config.yml) and update the settings and paths under its two
-"TODO" headings. Comments in the file list the allowed values and defaults.
+Make one QC config file for each input file/study. Make a separate imputation
+config file each different imputation of that input (a different panel, build,
+or set of chromosomes):
+
+1. Copy [config_qc.yml](config_qc.yml) once per input file/study and update the
+   settings and paths under its "TODO" headings.
+2. Copy [config_imp.yml](config_imp.yml) once per imputation and update the
+   settings and paths under its "TODO" headings. Set `qc_config` to the
+   path of the QC config file. Every imputation of the same input should point
+   to the same QC config file, so that QC is only run once.
+
+Comments in the files list the allowed values and defaults. QC settings are
+only set in the QC config file, and the pipeline stops if one is also set in an
+imputation config file.
+
+QC output is written to `qc_out_dir/qc`, with `qc_out_dir` set in the QC
+config file. The recommended layout puts the output of each imputation
+(`out_dir`) in the same project directory:
+
+```
+/path/to/project/       # qc_out_dir in config_qc.yml
+    qc/                 # shared QC output
+    tm_r3_imp/          # out_dir in one config_imp.yml
+    mich_hla_v1_imp/    # out_dir in another config_imp.yml
+```
 
 Note that some variables (imp_job_id & zip_pw) will need to be added to the
-config file as the pipeline is run.
+imputation config file as the pipeline is run.
 
 Note that imp_rsq_filt refers to a filter based on imputation quality Rsq that
 would be applied by the imputation server. To preserve information about all
@@ -91,8 +114,8 @@ selected in the config file.
 
 ```
 bash run_snakemake.sh \
-    -s submit_initital_input \
-    -f /path/to/project/config.yml
+    -s submit_initial_input \
+    -f /path/to/project/config_imp.yml
 
 ```
 
@@ -102,6 +125,13 @@ help message.
 
 This will create and upload the initial input files to the imputation server
 and panel selected in the config file.
+
+The first time this is run for an input file, QC is run and its output,
+including the QC summary log (`summary_qc.txt`) and sex check plot, is written
+to `qc_out_dir/qc`. The input is then prepared for the requested imputation in
+`out_dir/pre_qc`, which has its own summary log (`summary_pre_qc.txt`). For any
+later imputation of the same input, QC is already done, so the pipeline skips
+it and starts at the imputation preparation step.
 
 The pre-imputation QC includes liftover (if necessary), removal of strand
 ambiguous SNPs, updating all variant IDs to chr:pos:ref:alt, filtering by
@@ -114,14 +144,20 @@ okay to ignore given this
 (discussion)[https://groups.google.com/g/plink2-users/c/xjmPNfN0Swc/m/79_CAtMRBwAJ].
 
 If chrX or chrY were included in the input, a sex check is performed and a plot
-is output. This plot should be examined to determine if the default thresholds
-for filtering out samples with discordant sex are appropriate. If not, the
-thresholds can be adjusted in the config file and the pipeline can be re-run
-through the "submit_initital_input" step.
+(`qc_out_dir/qc/sexcheck_plot.png`) is output. This plot should be examined to
+determine if the default thresholds for filtering out samples with discordant
+sex are appropriate. If not, adjust the thresholds in the QC config file,
+delete `qc_out_dir/qc`, and re-run the pipeline through the
+"submit_initital_input" step. Editing the config file alone will not re-run
+QC, since the pipeline only re-runs a step when its input files are newer than
+its output files. Any imputation already prepared from the old QC output will
+be prepared again the next time it is run through the "submit_initital_input"
+step.
 
-Pre-filtering and sex-checks are done for all chromosomes present in the input
-file, but SNP deduplication, HWE filtering, and imputation preparation are only
-done for the requested chromosomes to prepare for imputation. ChrY can be
+Pre-filtering and sex checks are done once per input file for all chromosomes
+present in the input. SNP deduplication and HWE filtering are also done once
+per input file, for chromosomes 1-22, X, and Y. Imputation preparation is done
+only for the chromosomes requested in each imputation config file. ChrY can be
 prepared for imputation but currently can not be imputed.
 
 
@@ -131,7 +167,7 @@ Once the QC automatically submitted has run, you will receive an email. The
 pipeline here will download the results for you, modify the input based on the
 server QC, and resubmit to the server for imputation. However, you must log
 onto the imputation server, get the job ID, and add it to the project-specific
-config.yml first:
+config_imp.yml first:
 
 ```
 ### TODO: Update pipeline settings
@@ -149,7 +185,7 @@ step:
 ```
 bash run_snakemake.sh \
     -s submit_fix_strands \
-    -f /path/to/project/config.yml
+    -f /path/to/project/config_imp.yml
 
 ```
 
@@ -164,7 +200,8 @@ file - this will produce the final post QC VCF files for imputation.
 Once the imputation has run, you will receive an email. The pipeline here will
 download the results for you, filter them, and create PLINK files. However, you
 must log onto the imputation server, get the updated job ID, and add it and the
-zip password that was emailed to you to the project-specific config.yml first:
+zip password that was emailed to you to the project-specific config_imp.yml
+first:
 
 ```
 ### TODO: Update pipeline settings
@@ -180,7 +217,7 @@ Use the "run_snakemake.sh" to run the pipeline through the
 ```
 bash run_snakemake.sh \
     -s filter_info_and_vcf_files \
-    -f /path/to/project/config.yml
+    -f /path/to/project/config_imp.yml
 
 ```
 
@@ -211,9 +248,9 @@ Rscript -e 'testthat::test_dir("tests/testthat", reporter = "summary")'
 
 ```
 
-The create_initial_input.sh tests run the full script, so they need PLINK,
-PLINK2, vcf-sort, and bgzip from the conda environment. They only run locally
-with the environment active, and are skipped on GitHub CI.
+The qc.sh and create_initial_input.sh tests run the full scripts, so they
+need PLINK, PLINK2, vcf-sort, and bgzip from the conda environment. They only
+run locally with the environment active, and are skipped on GitHub CI.
 
 ### CI/CD
 
@@ -229,6 +266,28 @@ pre-commit install
 
 This only needs to be run once, then the hooks will run automatically on
 commit.
+
+### Releases and Image Versions
+
+The Docker image is built and pushed to GHCR by
+[publish-docker.yml](.github/workflows/publish-docker.yml) when a version tag
+(e.g., `v1.2.0`) is pushed. The image is tagged with that version (e.g.,
+`ghcr.io/rkjcollab/imputation:1.2.0`), and `run_snakemake.sh` and this README
+must be manually changed to name the same version. To make a release:
+
+1. In a PR, as the last commit before merging, update the image version in
+   `docker_image` in `run_snakemake.sh` and in the Setup section of this
+   README.
+2. Merge the PR to main.
+3. Tag the merge commit on main with the same version and push the tag, which
+   builds and pushes the image:
+
+```
+git checkout main
+git pull
+git tag v1.2.0
+git push origin v1.2.0
+```
 
 ### TODOs
 
