@@ -130,7 +130,7 @@ test_that("summary log has expected pre-filtering counts", {
 
   expect_equal(
     log_snps(log, "Remove SNPs with missingness > 20%"),
-    n_removed_at(snps, "geno_0.2")
+    n_removed_at(snps, "geno_20")
   )
   expect_equal(
     log_snps(log, "Remove monomorphic SNPs"),
@@ -139,7 +139,7 @@ test_that("summary log has expected pre-filtering counts", {
   expect_equal(log_samples(log, "Remove samples with missingness > 5%"), 1)
   expect_equal(
     log_snps(log, "Remove SNPs with missingness > 5%"),
-    n_removed_at(snps, "geno_0.05")
+    n_removed_at(snps, "geno_5")
   )
   expect_equal(log_snps(log, "Remove SNPs with MAF < 0.000001"), 0)
 })
@@ -191,7 +191,7 @@ test_that("summary log has expected data counts at each stage", {
   }
 
   n_snps <- nrow(snps)
-  prefilt_steps <- c("geno_0.2", "mono", "geno_0.05")
+  prefilt_steps <- c("geno_20", "mono", "geno_5")
   n_prefilt <- n_snps - sum(snps$removed_at %in% prefilt_steps)
   n_chr <- n_prefilt - n_removed_at(snps, "chr_subset")
   n_dedup <- n_chr -
@@ -270,7 +270,7 @@ test_that("extended summary log has expected pre-filtering counts", {
   expect_equal(log_samples(log, "Subset based on given ID list"), 1)
   expect_equal(
     log_snps(log, "Remove SNPs with missingness > 20%"),
-    n_removed_at(snps, "geno_0.2")
+    n_removed_at(snps, "geno_20")
   )
   expect_equal(
     log_snps(log, "Remove monomorphic SNPs"),
@@ -279,7 +279,7 @@ test_that("extended summary log has expected pre-filtering counts", {
   expect_equal(log_samples(log, "Remove samples with missingness > 5%"), 1)
   expect_equal(
     log_snps(log, "Remove SNPs with missingness > 5%"),
-    n_removed_at(snps, "geno_0.05")
+    n_removed_at(snps, "geno_5")
   )
   expect_equal(log_snps(log, "Remove SNPs with MAF < 0.000001"), 0)
 })
@@ -290,13 +290,12 @@ test_that("extended summary log has expected sex-specific counts", {
   log <- run$log
   snps <- run$snps
 
+  # Pre-filtering --geno already removed ymiss_20 and ymiss_5 (see helper)
   expect_equal(
-    log_snps(log, "Remove Y-chr SNPs with missingness >20% in males"),
-    n_removed_at(snps, "ymiss_20")
+    log_snps(log, "Remove Y-chr SNPs with missingness >20% in males"), 0
   )
   expect_equal(
-    log_snps(log, "Remove Y-chr SNPs with missingness >5% in males"),
-    n_removed_at(snps, "ymiss_5")
+    log_snps(log, "Remove Y-chr SNPs with missingness >5% in males"), 0
   )
   expect_equal(
     log_snps(log, "Remove X-chr SNPs with heterozygosity >5% in males"),
@@ -372,8 +371,8 @@ test_that("extended summary log has expected data counts at each stage", {
   }
 
   n_snps <- nrow(snps)
-  prefilt_steps <- c("geno_0.2", "mono", "geno_0.05")
-  sex_steps <- c("ymiss_20", "xhet_5", "yfem_10", "ymiss_5", "xhet_1", "yfem_2")
+  prefilt_steps <- c("geno_20", "mono", "geno_5")
+  sex_steps <- c("xhet_5", "yfem_10", "xhet_1", "yfem_2")
   n_prefilt <- n_snps - sum(snps$removed_at %in% prefilt_steps)
   n_sexcheck <- n_prefilt - sum(snps$removed_at %in% sex_steps)
   n_chr <- n_sexcheck - n_removed_at(snps, "chr_subset")

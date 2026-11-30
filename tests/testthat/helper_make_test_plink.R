@@ -5,10 +5,6 @@
 # summary log counts and output files.
 
 # TODO: Fix in create_initial_input.sh, then update tests to match
-# - chrY male missingness filters are redundant, since PLINK2 counts chrY
-#   missingness in males only, so pre-filtering --geno already removes
-#   ymiss_20 and ymiss_5 (pre-filtering and male missingness tests fail
-#   until fixed)
 # - chrY female filters remove nothing, since PLINK2 ignores female chrY
 #   calls, so yfem_10 and yfem_2 tests fail until fixed
 # - filt_chrX_het.R errors if PLINK1.9 writes no .hh file (no male chrX hets),
@@ -36,9 +32,12 @@
 #   genotypes), S103 (missing sex).
 # chrX: normal SNPs (20) where males are hom and females het on half of SNPs,
 #   xhet_5 (first pass removes), xhet_1 (second pass removes)
-# chrY: normal SNPs (2) called in males only, ymiss_20 (first male
-#   missingness pass removes), ymiss_5 (second male missingness pass removes),
-#   yfem_10 (first female pass removes), yfem_2 (second female pass removes)
+# chrY: normal SNPs (2) called in males only, ymiss_20 and ymiss_5 (male
+#   missingness >20% and 5–20%), yfem_10 (first female pass removes), yfem_2
+#   (second female pass removes)
+#     TO NOTE: Because PLINK2 counts chrY missingness in males only, the
+#       pre-filtering --geno already removed ymiss_20 and ymiss_5. Script is
+#       left this way in case filters adjusted, versions changed, etc.
 # chr1: liftover_fail at 122000000 (liftover removes)
 
 n_samp <- 100
@@ -154,12 +153,12 @@ make_extended_snps <- function() {
       # 15/49 males missing (16/50 = 32% with S1)
       make_snp(
         "ymiss_20", "Y", 14.1e6,
-        removed_at = "ymiss_20", geno = make_y_genotypes(3, miss_males = 1:15)
+        removed_at = "geno_20", geno = make_y_genotypes(3, miss_males = 1:15)
       ),
       # 4/49 males missing (5/50 = 10% with S1, 8% after S1 removed)
       make_snp(
         "ymiss_5", "Y", 14.2e6,
-        removed_at = "ymiss_5",
+        removed_at = "geno_5",
         geno = make_y_genotypes(4, miss_males = 16:19)
       ),
       # Called in 10/50 females (20%), removed by >10% pass
@@ -211,12 +210,12 @@ make_base_snps <- function() {
     list(
       make_snp("chr0_snp", 0, 0, removed_at = "chr_subset"),
       # 30/99 missing (31% with S1)
-      make_snp("high_miss", 1, 2e6, miss_idx = 1:30, removed_at = "geno_0.2"),
+      make_snp("high_miss", 1, 2e6, miss_idx = 1:30, removed_at = "geno_20"),
       make_snp("mono", 1, 2.1e6, counts = c(99, 0, 0), removed_at = "mono"),
       # 10/99 missing (11% with S1, 10% after S1 removed)
       make_snp(
         "mid_miss", 1, 2.2e6,
-        miss_idx = 11:20, removed_at = "geno_0.05"
+        miss_idx = 11:20, removed_at = "geno_5"
       ),
       # Same chr:pos:ref:alt, a has more missingness
       make_snp(
