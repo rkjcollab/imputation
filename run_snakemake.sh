@@ -8,7 +8,7 @@ usage() {
     echo "Usage: $0 -s <step> -f <config> [-d <dry-run>] [-c <cores>] [-u <unlock>] [-h]"
     echo "Options:"
     echo "  -s  Step to run (required): submit_initial_input, submit_fix_strands, or filter_info_and_vcf_files"
-    echo "  -f  Path to config file"
+    echo "  -f  Path to imputation config file (points to the QC config file with qc_config)"
     echo "  -d  Run snakemake --dry-run"
     echo "  -c  Number of cores to use (default: 6)"
     echo "  -u  Unlock snakemake"
@@ -57,17 +57,31 @@ fi
 config_name=$(basename "$config")
 config_path=$(dirname "$config")
 
-# Get values set in config file
+# Get values set in config files
     # Note that grep only works on simple, single-level .yml file. Using "yq"
     # would be better, but requires tool to be available outside of container
-plink_prefix=$(sed 's/#.*//' "$config" | grep "^plink_prefix:" | cut -d':' -f2 | tr -d ' "')
+qc_config=$(sed 's/#.*//' "$config" | grep "^qc_config:" | cut -d':' -f2 | tr -d ' "')
+if [ -z "$qc_config" ] || [ ! -f "$qc_config" ]; then
+    echo "Config file must set qc_config to the path of an existing QC config file"
+    exit 1
+fi
+qc_config_name=$(basename "$qc_config")
+qc_config_path=$(dirname "$qc_config")
+
+plink_prefix=$(sed 's/#.*//' "$qc_config" | grep "^plink_prefix:" | cut -d':' -f2 | tr -d ' "')
 plink_dir=$(dirname "$plink_prefix")
 
-id_list=$(sed 's/#.*//' "$config" | grep "^id_list:" | cut -d':' -f2 | tr -d ' "')
+id_list=$(sed 's/#.*//' "$qc_config" | grep "^id_list:" | cut -d':' -f2 | tr -d ' "')
 id_list_dir=$(dirname "$id_list")
 
-id_list_hwe=$(sed 's/#.*//' "$config" | grep "^id_list_hwe:" | cut -d':' -f2 | tr -d ' "')
+id_list_hwe=$(sed 's/#.*//' "$qc_config" | grep "^id_list_hwe:" | cut -d':' -f2 | tr -d ' "')
 id_list_hwe_dir=$(dirname "$id_list_hwe")
+
+# QC output dir is shared by all imputation runs, so create it if needed for
+# the container mounts
+qc_out_dir=$(sed 's/#.*//' "$qc_config" | grep "^qc_out_dir:" | cut -d':' -f2 | tr -d ' "')
+qc_dir="${qc_out_dir}/qc"
+mkdir -p "$qc_dir"
 
 out_dir=$(sed 's/#.*//' "$config" | grep "^out_dir:" | cut -d':' -f2 | tr -d ' "')
 repo=$(sed 's/#.*//' "$config" | grep "^repo:" | cut -d':' -f2 | tr -d ' "')
@@ -82,12 +96,17 @@ plink_dir_cont="/input_data"
 id_list_dir_cont="/id_list"
 id_list_hwe_dir_cont="/id_list_hwe"
 out_dir_cont="/output_data"
+qc_dir_cont="/qc_data"
+imp_config_dir_cont="/imp_config"
+qc_config_dir_cont="/qc_config"
 repo_cont="/repo"
 cont_config=(--config \
     "plink_dir_cont=${plink_dir_cont}" \
     "id_list_dir_cont=${id_list_dir_cont}" \
     "id_list_hwe_dir_cont=${id_list_hwe_dir_cont}" \
-    "out_dir_cont=${out_dir_cont}")
+    "out_dir_cont=${out_dir_cont}" \
+    "qc_dir_cont=${qc_dir_cont}" \
+    "qc_config_cont=${qc_config_dir_cont}/${qc_config_name}")
 
 if [ "$use_cont" = "false" ]; then
     # Run snakemake on local machine using provided conda environment
@@ -103,6 +122,8 @@ elif [ "$use_cont" = "true" ] && [ "$cont_engine" = "docker" ]; then
     plink_dir_abs=$(abs_path "$plink_dir")
     config_path_abs=$(abs_path "$config_path")
     out_dir_abs=$(abs_path "$out_dir")
+    qc_dir_abs=$(abs_path "$qc_dir")
+    qc_config_path_abs=$(abs_path "$qc_config_path")
 
     id_list_mounts=()
     if [ -n "$id_list" ]; then
@@ -122,13 +143,15 @@ elif [ "$use_cont" = "true" ] && [ "$cont_engine" = "docker" ]; then
         -v "${repo_abs}:${repo_cont}" \
         -v "${plink_dir_abs}:${plink_dir_cont}" \
         ${id_list_mounts[@]+"${id_list_mounts[@]}"} \
-        -v "${config_path_abs}:/proj_repo" \
+        -v "${config_path_abs}:${imp_config_dir_cont}" \
         -v "${out_dir_abs}:${out_dir_cont}" \
+        -v "${qc_dir_abs}:${qc_dir_cont}" \
+        -v "${qc_config_path_abs}:${qc_config_dir_cont}" \
         -v "${PWD}:${PWD}" \
         -w "${PWD}" \
         "$docker_image" \
         snakemake --rerun-triggers mtime --snakefile ${repo_cont}/Snakefile \
-            --configfile /proj_repo/${config_name} "${cont_config[@]}" \
+            --configfile ${imp_config_dir_cont}/${config_name} "${cont_config[@]}" \
             --cores "$n_cores" "$step" $dry_flag $unlock_flag
 
 elif [ "$use_cont" = "true" ] && [ "$cont_engine" = "apptainer" ]; then
@@ -139,11 +162,13 @@ elif [ "$use_cont" = "true" ] && [ "$cont_engine" = "apptainer" ]; then
         --bind "${plink_dir}:${plink_dir_cont}" \
         --bind "${id_list_dir}:${id_list_dir_cont}" \
         --bind "${id_list_hwe_dir}:${id_list_hwe_dir_cont}" \
-        --bind "${config_path}:/proj_repo" \
+        --bind "${config_path}:${imp_config_dir_cont}" \
         --bind "${out_dir}:${out_dir_cont}" \
+        --bind "${qc_dir}:${qc_dir_cont}" \
+        --bind "${qc_config_path}:${qc_config_dir_cont}" \
         ${repo}/envs/env_imputation.sif \
         snakemake --rerun-triggers mtime --snakefile ${repo_cont}/Snakefile \
-            --configfile /proj_repo/${config_name} "${cont_config[@]}" \
+            --configfile ${imp_config_dir_cont}/${config_name} "${cont_config[@]}" \
             --cores "$n_cores" "$step" $dry_flag $unlock_flag
 
 else
