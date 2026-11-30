@@ -1,24 +1,26 @@
-rule create_initial_input:
+# QC is run once per input file and shared by all imputation runs that use the
+# same QC config file. It is not rerun if its output already exists.
+rule qc:
     input:
         f"{plink_dir}/{plink_prefix_name}.bed",
         f"{plink_dir}/{plink_prefix_name}.bim",
         f"{plink_dir}/{plink_prefix_name}.fam"
     output:
-        [f"{out_dir}/pre_qc/chr{c}_pre_qc.vcf.gz" for c in chr]
+        f"{qc_dir}/pre_qc_hwe.bed",
+        f"{qc_dir}/pre_qc_hwe.bim",
+        f"{qc_dir}/pre_qc_hwe.fam"
     log:
-        f"{out_dir}/pre_qc/create_initial_input.log"
+        f"{qc_dir}/qc.log"
     params:
-        script=Path(code_dir, "scripts/create_initial_input.sh"),
-        summary=f"{out_dir}/pre_qc/summary_pre_qc.txt"
+        script=Path(code_dir, "scripts/qc.sh"),
+        summary=f"{qc_dir}/summary_qc.txt"
     run:
         cmd = (
             f"bash {params.script} "
             f"-p {plink_dir}/{plink_prefix_name} "
-            f"-o {out_dir}/pre_qc "
+            f"-o {qc_dir} "
             f"-c {code_dir} "
-            f"-n \"{chr_str}\" "
             f"-b {orig_build} "
-            f"-t {to_build} "
             f"-s \"{sexcheck_str}\" "
             f"-l {params.summary} "
         )
@@ -42,6 +44,38 @@ rule create_initial_input:
         cmd += f" > {log} 2>&1"
         # Run
         shell(cmd)
+        # Keep a record of the QC settings used
+        shell(f"cp {qc_config_path} {qc_dir}/config_qc_used.yml")
+
+
+# Need "" around chr_str to keep all as single input
+rule create_initial_input:
+    input:
+        f"{qc_dir}/pre_qc_hwe.bed",
+        f"{qc_dir}/pre_qc_hwe.bim",
+        f"{qc_dir}/pre_qc_hwe.fam"
+    output:
+        [f"{out_dir}/pre_qc/chr{c}_pre_qc.vcf.gz" for c in chr]
+    log:
+        f"{out_dir}/pre_qc/create_initial_input.log"
+    params:
+        script=Path(code_dir, "scripts/create_initial_input.sh"),
+        summary=f"{out_dir}/pre_qc/summary_pre_qc.txt"
+    shell:
+        """
+        bash {params.script} \
+            -i {qc_dir}/pre_qc_hwe \
+            -o {out_dir}/pre_qc \
+            -c {code_dir} \
+            -n "{chr_str}" \
+            -b {orig_build} \
+            -t {to_build} \
+            -l {params.summary} \
+            > {log} 2>&1
+
+        # Keep a record of the imputation settings used
+        cp {imp_config_path} {out_dir}/pre_qc/config_imp_used.yml
+        """
 
 
 # Need "" around chr_str to keep all as single input
