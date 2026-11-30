@@ -264,35 +264,35 @@ filt_chrX_male_het() {
 # Remove Y-chr SNPs with genotypes at given percentage in females
 filt_chrY_female_gt() {
    local bfile="$1"
-   local geno="$2"
+   local geno="$2"  # 0.1 removes SNPs called in >= 10% of females
    local bfile_out="$3"
 
+   # Get female chrY only
    plink2 --bfile "${bfile}" \
       --chr Y \
       --filter-females \
-      --geno ${geno} \
+      --make-bed \
+      --out "${out_dir}/tmp_chrY_female"
+
+   # Recode chrY to chr22 since PLINK2 ignored female chrY calls during --geno
+   awk '{$1=22; print}' "${out_dir}/tmp_chrY_female.bim" > "${out_dir}/tmp_chrY_female_chr22.bim"
+   cp "${out_dir}/tmp_chrY_female.bed" "${out_dir}/tmp_chrY_female_chr22.bed"
+   cp "${out_dir}/tmp_chrY_female.fam" "${out_dir}/tmp_chrY_female_chr22.fam"
+
+   # --geno (1 - geno) keeps SNPs called in >= geno of females (SNPs to remove)
+   local geno_miss=$(echo "1 - $geno" | bc)
+   plink2 --bfile "${out_dir}/tmp_chrY_female_chr22" \
+      --geno "$geno_miss" \
       --nonfounders \
       --write-snplist \
-      --out "${out_dir}/tmp_chrY_female_keep"
-
-   plink2 --bfile "${bfile}" \
-      --chr Y \
-      --filter-females \
-      --nonfounders \
-      --write-snplist \
-      --out "${out_dir}/tmp_chrY_female_all"
-
-   comm -23 <(sort "${out_dir}/tmp_chrY_female_all.snplist") \
-      <(sort "${out_dir}/tmp_chrY_female_keep.snplist") > \
-      "${bfile_out}.txt"
+      --out "${out_dir}/tmp_chrY_female_remove"
 
    plink2 --bfile ${bfile} \
-      --exclude "${bfile_out}.txt" \
+      --exclude "${out_dir}/tmp_chrY_female_remove.snplist" \
       --make-bed \
       --out "${bfile_out}"
 
-   check_file_exists "${bfile_out}.txt"
-   local miss_rm=$(awk 'END{print NR}' "${bfile_out}.txt")
+   local miss_rm=$(awk 'END{print NR}' "${out_dir}/tmp_chrY_female_remove.snplist")
    local geno_perc=$(echo "scale=0; $geno*100/1" | bc)
    echo -e "Sex-Specific\tRemove Y-chr SNPs with genotypes >$geno_perc% in females\t()\t($miss_rm)" >> "$log_file"
 }
@@ -491,6 +491,8 @@ ct_samp_dedup=$(awk 'END{print NR}' "${out_dir}/pre_qc_chrpos_dedup.fam")
 echo -e "Summary\tData counts after SNP deduplication\t${ct_samp_dedup}\t${ct_var_dedup}" >> "$log_file"
 
 # HWE -------------------------------------------------------------------------
+
+# PLINK2 --hwe skips chrY and chrM and uses specialized algorithm for chrX
 
 orig_build_num=$(echo "$orig_build" | grep -o '[0-9]\+')
 to_build_num=$(echo "$to_build" | grep -o '[0-9]\+')
@@ -725,4 +727,4 @@ echo -e "Imputation-Prep\tRemove ambiguous A/T C/G SNPs\t()\t(${ct_ambig_rm})" >
 echo -e "Summary\tFinal data counts\t${ct_samp_final}\t${ct_var_final}" >> "$log_file"
 
 # Cleanup
-rm ${out_dir}/tmp_*
+find "$out_dir" -maxdepth 1 -type f -name 'tmp_*' -delete

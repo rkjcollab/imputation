@@ -8,11 +8,20 @@ repos:
       - id: check-yaml
       - id: check-added-large-files
 
-  # R hooks
-  - repo: https://github.com/lorenzwalthert/precommit
-    # Commit after v0.4.3 since no newer version available yet
-    rev: 01474ea79fcbb71421e7f8faed2c63ff4c3a51ce
+  # R hooks use styler and lintr from the imputation conda env (must be active)
+  - repo: local
     hooks:
-      - id: style-files
-      - id: parsable-R
+      - id: styler
+        name: styler
+        entry: >-
+          Rscript -e "styler::style_file(commandArgs(trailingOnly = TRUE))"
+        language: system
+        types: [r]
       - id: lintr
+        name: lintr
+        entry: >-
+          Rscript -e "lints <- lapply(commandArgs(trailingOnly = TRUE), lintr::lint);
+          for (l in lints) print(l);
+          quit(status = as.integer(sum(lengths(lints)) > 0))"
+        language: system
+        types: [r]

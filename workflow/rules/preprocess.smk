@@ -105,7 +105,6 @@ rule fix_strands:
             -c {code_dir} \
             -n "{chr_noY_str}" \
             -t {to_build} \
-            -i {imp} \
             > {log} 2>&1
         """
 

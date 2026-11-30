@@ -1,61 +1,63 @@
 #!/usr/bin/env Rscript
 
-args <- commandArgs(trailingOnly = TRUE)
+# Script is called by create_initial_input.sh. First trailing arg should be
+# pre_qc directory path. Second trailing arg should be post_qc directory path
+# This _updated version fixes both strand flips and strand flip and allele
+# switch. But, in the case of duplicate variants, or duplicate chr:pos
+# locations where one has an allele mismatch, both variants are removed due
+# to inability to identify which of the pair is correct.
 
-print("First trailing arg should be pre_qc directory path")
-print("Second trailing arg should be post_qc directory path")
-print("This _updated version fixes both strand flips and")
-print("strand flip and allele switch. But, in the case of")
-print("duplicate variants, or duplicate chr:pos locations")
-print("where one has an allele mismatch, both variants are")
-print("removed due to inability to identify which of the")
-print("pair is correct.")
+# The following INFO entries are handled:
+# 1. Strand flip and Allele switch: Reference Panel: X/X
+# 2. Strand flip. Reference Panel: X/X
+# 3. Allele switch. Reference Panel: X/X
 
-# TODO: when revisit and rewrite, remove imp_server arg
+# The following INFO entries are not handled:
+# 1. Monomorphic
+# 2. Invalid Alleles
+# 3. Allele mismatch. Reference Panel: X/X
 
-get_strand_flip_snp_names <- function(pre_qc_dir, post_qc_dir, imp_server) {
+library(argparse)
+
+get_strand_flip_snp_names <- function(pre_qc_dir, post_qc_dir) {
   # Load snp-excluded.txt
   snp_excl <- read.delim(paste0(pre_qc_dir, "/snps-excluded.txt"),
     stringsAsFactors = FALSE
   )
 
   # Add column with chr:pos for all variants
-  # TODO: revisit and simplify now that both match
-  snp_excl$chr.pos <- paste0(snp_excl$CHROM, ":", snp_excl$POS)
-  snp_excl$FilterType <- snp_excl$INFO # copy to same col name as tm
-  snp_excl$Info <- snp_excl$INFO # copy to same col name as tm
-  snp_excl$ref <- snp_excl$REF # copy to same col name as tm
+  snp_excl$chr_pos <- paste0(snp_excl$CHROM, ":", snp_excl$POS)
 
   # Load bim so can get actual varID names
   bim <- read.table(paste0(pre_qc_dir, "/pre_qc.bim"),
     stringsAsFactors = FALSE
   )
-  bim$chr.pos <- paste0(bim$V1, ":", bim$V4)
+  bim$chr_pos <- paste0(bim$V1, ":", bim$V4)
 
   # Make sure presence/absence of chr matches bim file
   if (any(grepl("^chr", bim$V1))) {
-    snp_excl$chr.pos <- ifelse(
-      any(grepl("^chr", snp_excl$chr.pos)),
-      snp_excl$chr.pos,
-      paste0("chr", snp_excl$chr.pos)
+    snp_excl$chr_pos <- ifelse(
+      any(grepl("^chr", snp_excl$chr_pos)),
+      snp_excl$chr_pos,
+      paste0("chr", snp_excl$chr_pos)
     )
   } else {
-    snp_excl$chr.pos <- gsub("^chr", "", snp_excl$chr.pos)
+    snp_excl$chr_pos <- gsub("^chr", "", snp_excl$chr_pos)
   }
 
   # Add varID names to snp_excl by chr:pos
-  merged <- merge(snp_excl, bim, by = c("chr.pos"))
+  merged <- merge(snp_excl, bim, by = c("chr_pos"))
 
   # Get strand flips & strand flip and allele switch
-  snp_frame_flip_as <- merged[grep("Strand flip", merged$FilterType), ]
+  snp_frame_flip_as <- merged[grep("Strand flip", merged$INFO), ]
 
   # Remove strand flip & strand flip and allele switch from from snp_excl
   merged_to_excl <-
-    merged[!merged$FilterType %in% snp_frame_flip_as$FilterType, ]
+    merged[!merged$INFO %in% snp_frame_flip_as$INFO, ]
 
   # Get allele switch only snps
   snp_frame_as <-
-    merged_to_excl[grep("Allele switch", merged_to_excl$FilterType), ]
+    merged_to_excl[grep("Allele switch", merged_to_excl$INFO), ]
 
   ### Handle strand flips & strand flip and allele switches
   # For both strand flip & strand flip and allele switch, flip strand
@@ -63,20 +65,20 @@ get_strand_flip_snp_names <- function(pre_qc_dir, post_qc_dir, imp_server) {
   if (nrow(snp_frame_flip_as) > 0) {
     # Get varIDs from .bim by chr:pos for strand flip & strand flip and
     # allele switch
-    snps <- bim$V2[bim$chr.pos %in% snp_frame_flip_as$chr.pos]
+    snps <- bim$V2[bim$chr_pos %in% snp_frame_flip_as$chr_pos]
 
     # Get ref alleles for strand flip and allele switch
     snp_frame_flip_as_both <-
       snp_frame_flip_as[
-        grep("Strand flip and Allele switch", snp_frame_flip_as$FilterType),
+        grep("Strand flip and Allele switch", snp_frame_flip_as$INFO),
       ]
-    snp_frame_flip_as_both$ref <- gsub(
+    snp_frame_flip_as_both$REF <- gsub(
       "/[[:alpha:]]", "",
-      gsub(".*:", "", snp_frame_flip_as_both$Info)
+      gsub(".*:", "", snp_frame_flip_as_both$INFO)
     )
 
     # Get varID name with reference a2 allele for PLINK --a2-allele
-    snp_frame_flip_as_both <- snp_frame_flip_as_both[, c("V2", "ref")]
+    snp_frame_flip_as_both <- snp_frame_flip_as_both[, c("V2", "REF")]
   } else {
     snps <- character()
     snp_frame_flip_as_both <- character()
@@ -97,14 +99,14 @@ get_strand_flip_snp_names <- function(pre_qc_dir, post_qc_dir, imp_server) {
   )
 
   ### Handle allele switches only
-  # Get ref alleles for strand flip and allele switch
-  snp_frame_as$ref <- gsub(
+  # Get ref alleles for allele switch only
+  snp_frame_as$REF <- gsub(
     "/[[:alpha:]]", "",
-    gsub(".*:", "", snp_frame_as$Info)
+    gsub(".*:", "", snp_frame_as$INFO)
   )
 
   # Get varID name with reference a2 allele for PLINK --a2-allele
-  snp_frame_as <- snp_frame_as[, c("V2", "ref")]
+  snp_frame_as <- snp_frame_as[, c("V2", "REF")]
 
   # Write out SNPs for input into PLINK --a2-allele, will allele switch
   # alleles switches only
@@ -114,4 +116,28 @@ get_strand_flip_snp_names <- function(pre_qc_dir, post_qc_dir, imp_server) {
   )
 }
 
-get_strand_flip_snp_names(args[1], args[2], args[3])
+main <- function() {
+  parser <- ArgumentParser(
+    description =
+      "Rscript get_strand_flip_snp_names.R run by create_initial_input.sh."
+  )
+
+  parser$add_argument(
+    "-p", "--pre-qc-dir",
+    help = "Path to pre_qc directory (required)", required = TRUE
+  )
+  parser$add_argument(
+    "-o", "--post-qc-dir",
+    help = "Path to post_qc directory (required)", required = TRUE
+  )
+
+  args <- parser$parse_args()
+
+  get_strand_flip_snp_names(
+    args$pre_qc_dir, args$post_qc_dir
+  )
+}
+
+if (sys.nframe() == 0) {
+  main()
+}

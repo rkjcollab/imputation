@@ -12,7 +12,7 @@ dependencies:
   - bioconda::crossmap=0.7.4
   - bioconda::vcftools=0.1.17
   - bioconda::plink=1.90
-  - bioconda::plink2=2.0.0a7.post13
+  - bioconda::plink2=2.0.0b1.post4
   - conda-forge::r-base
   - conda-forge::r-argparse
   - conda-forge::jq
@@ -21,4 +21,5 @@ dependencies:
   # Development tools
   - conda-forge::r-lintr
   - conda-forge::r-styler
+  - conda-forge::r-testthat
   - conda-forge::pre-commit

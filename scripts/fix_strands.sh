@@ -9,7 +9,6 @@ while getopts o:c:n:t:i: opt; do
       c) code_dir=${OPTARG};;
       n) chr=${OPTARG};;
       t) to_build=${OPTARG};;
-      i) imp=${OPTARG};;
       \?) echo "Invalid option -$OPTARG" >&2
       exit 1;;
    esac
@@ -20,7 +19,7 @@ chr=($chr)
 
 #Get list of SNPs to flip
 Rscript --vanilla ${code_dir}/scripts/get_strand_flip_snp_names.R \
-    ${out_dir}/pre_qc ${out_dir}/post_qc $imp
+    ${out_dir}/pre_qc ${out_dir}/post_qc
 
 #Create vcf files for uploading to imputation server for QC
 to_build_num=$(echo "$to_build" | grep -o '[0-9]\+')
