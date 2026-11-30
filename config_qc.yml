@@ -1,8 +1,8 @@
 # TO NOTE: this is an example QC config file
 
-# QC settings for one input file/study. QC is run once and its output in qc_dir
-# is shared by every imputation config file (config_imp.yml) whose qc_config
-# points to this file.
+# QC settings for one input file/study. QC is run once and its output in
+# qc_out_dir/qc is shared by every imputation config file (config_imp.yml)
+# whose qc_config points to this file.
 
 ### TODO: Update QC settings
 orig_build: "hg19"  #  either "hg19" or "hg38"
@@ -15,6 +15,7 @@ plink_prefix: "/path/to/plink_prefix"
 id_list: ""
 # OPTIONAL: ID list to calculate HWE filtering in (likely controls), if none use ""
 id_list_hwe: ""
-# Directory for QC output shared by all imputations of this input.
-# Recommended: /path/to/project/qc alongside /path/to/project/name_imp
-qc_dir: "/path/to/qc"
+# Directory for QC output for this input, to be shared by all imputations.
+# QC output is written to its qc/ subdirectory. Recommended: /path/to/project,
+# so QC output is in /path/to/project/qc alongside /path/to/project/name_imp
+qc_out_dir: "/path/to/project"
