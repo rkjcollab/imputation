@@ -1,17 +1,5 @@
 # Helper for create_initial_input.sh tests
 
-# Builds a small synthetic PLINK1.9 dataset with some normal SNPs/samples and
-# some designed to be removed by exactly one QC step, so tests can check the
-# summary log counts and output files.
-
-# TODO: Fix in create_initial_input.sh, then update tests to match
-# - chrY female filters remove nothing, since PLINK2 ignores female chrY
-#   calls, so yfem_10 and yfem_2 tests fail until fixed
-# - filt_chrX_het.R errors if PLINK1.9 writes no .hh file (no male chrX hets),
-#   so xhet_1 is needed to keep the second pass from erroring
-# - "Chr in file" log line prints the requested chr list, not the chr in the
-#   file, so it is left untested
-
 # Base dataset
 # Samples: 100 founders
 # SNPs kept: normal SNPs on chr1 (20), on chr6 outside the MHC (10) and inside
