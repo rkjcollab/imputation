@@ -11,6 +11,10 @@
 library(argparse)
 
 filt_chrx_het <- function(hh_file, n_male, perc_het, log_file) {
+  # TODO: PLINK1.9 only writes a .hh file if there are male chrX het calls, so
+  # input with none (e.g. after the first het filter pass) errors here. Should
+  # instead log 0 SNPs removed and write an empty removal list.
+
   # Throw error if .hh file does not exist
   if (!file.exists(hh_file)) {
     stop("Error: PLINK1.9 .hh file does not exist.")

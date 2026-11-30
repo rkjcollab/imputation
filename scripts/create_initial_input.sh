@@ -492,6 +492,8 @@ echo -e "Summary\tData counts after SNP deduplication\t${ct_samp_dedup}\t${ct_va
 
 # HWE -------------------------------------------------------------------------
 
+# PLINK2 --hwe skips chrY and chrM and uses specialized algorithm for chrX
+
 orig_build_num=$(echo "$orig_build" | grep -o '[0-9]\+')
 to_build_num=$(echo "$to_build" | grep -o '[0-9]\+')
 
