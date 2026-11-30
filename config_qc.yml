@@ -1,0 +1,20 @@
+# TO NOTE: this is an example QC config file
+
+# QC settings for one input file/study. QC is run once and its output in qc_dir
+# is shared by every imputation config file (config_imp.yml) whose qc_config
+# points to this file.
+
+### TODO: Update QC settings
+orig_build: "hg19"  #  either "hg19" or "hg38"
+sexcheck: [0.8, 0.2]  # DEFAULT: [0.8, 0.2]
+
+### TODO: Update host paths outside container
+# PLINK1.9 file prefix with path - must be single file, but can contain one or more chr
+plink_prefix: "/path/to/plink_prefix"
+# OPTIONAL: ID list (FID IID) want to run imputation for, if none use ""
+id_list: ""
+# OPTIONAL: ID list to calculate HWE filtering in (likely controls), if none use ""
+id_list_hwe: ""
+# Directory for QC output shared by all imputations of this input.
+# Recommended: /path/to/project/qc alongside /path/to/project/name_imp
+qc_dir: "/path/to/qc"
