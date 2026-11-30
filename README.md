@@ -14,25 +14,25 @@ Adapted from Michelle Daya's topmed_imputation pipeline.
 ### Apptainer
 
 The apptainer image is built from the Docker image matching this release
-(`ghcr.io/rkjcollab/imputation:1.1.0`). From the top level of this repository
+(`ghcr.io/rkjcollab/imputation:1.2.0`). From the top level of this repository
 run:
 
 ```
 apptainer build envs/env_imputation.sif \
-    docker://ghcr.io/rkjcollab/imputation:1.1.0
+    docker://ghcr.io/rkjcollab/imputation:1.2.0
 ```
 
 ### Docker
 
 To use Docker instead of apptainer, set `cont_engine: "docker"` in the config
-file. The image matching this release (`ghcr.io/rkjcollab/imputation:1.1.0`) is
+file. The image matching this release (`ghcr.io/rkjcollab/imputation:1.2.0`) is
 pulled from GHCR. The image is built for linux/amd64, so it runs under
 emulation (slower) on Apple Silicon Macs. If needed, the image can instead be
 built from the top level of this repository with:
 
 ```
 docker buildx build --platform linux/amd64 \
-    -t ghcr.io/rkjcollab/imputation:1.1.0 - < envs/Dockerfile
+    -t ghcr.io/rkjcollab/imputation:1.2.0 - < envs/Dockerfile
 ```
 
 ### Conda Environment
@@ -266,6 +266,28 @@ pre-commit install
 
 This only needs to be run once, then the hooks will run automatically on
 commit.
+
+### Releases and Image Versions
+
+The Docker image is built and pushed to GHCR by
+[publish-docker.yml](.github/workflows/publish-docker.yml) when a version tag
+(e.g., `v1.2.0`) is pushed. The image is tagged with that version (e.g.,
+`ghcr.io/rkjcollab/imputation:1.2.0`), and `run_snakemake.sh` and this README
+must be manually changed to name the same version. To make a release:
+
+1. In a PR, as the last commit before merging, update the image version in
+   `docker_image` in `run_snakemake.sh` and in the Setup section of this
+   README.
+2. Merge the PR to main.
+3. Tag the merge commit on main with the same version and push the tag, which
+   builds and pushes the image:
+
+```
+git checkout main
+git pull
+git tag v1.2.0
+git push origin v1.2.0
+```
 
 ### TODOs
 
