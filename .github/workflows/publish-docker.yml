@@ -1,11 +1,12 @@
-# Builds the Docker image and pushes it to GHCR when you push a tag like v1.1.0.
-# The tag must match the image hardcoded in run_snakemake.sh.
+# Builds the Docker image and pushes it to GHCR when you push an image tag like
+# image-v1.2.0. Image tags are separate from code release tags (e.g., v1.2.1),
+# so code releases do not rebuild the image.
 
 name: Push image to GHCR
 
 on:
   push:
-    tags: ["v*"]
+    tags: ["image-v*"]
 
 permissions:
   contents: read
@@ -20,7 +21,7 @@ jobs:
       - name: Build and push
         run: |
           IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}
-          VERSION=${GITHUB_REF_NAME#v}
+          VERSION=${GITHUB_REF_NAME#image-v}
           echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
           docker build -t $IMAGE:$VERSION -t $IMAGE:latest - < envs/Dockerfile
           docker push --all-tags $IMAGE

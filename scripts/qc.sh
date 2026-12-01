@@ -210,7 +210,7 @@ filt_chrY_male_miss() {
 
    check_file_exists "${bfile_out}.txt"
    local miss_rm=$(awk 'END{print NR}' "${bfile_out}.txt")
-   local geno_perc=$(echo "scale=0; $geno*100/1" | bc)
+   local geno_perc=$(awk -v g="$geno" 'BEGIN {printf "%d", g * 100}')
    echo -e "Sex-Specific\tRemove Y-chr SNPs with missingness >$geno_perc% in males\t()\t($miss_rm)" >> "$log_file"
 }
 
@@ -280,7 +280,7 @@ filt_chrY_female_gt() {
    cp "${out_dir}/tmp_chrY_female.fam" "${out_dir}/tmp_chrY_female_chr22.fam"
 
    # --geno (1 - geno) keeps SNPs called in >= geno of females (SNPs to remove)
-   local geno_miss=$(echo "1 - $geno" | bc)
+   local geno_miss=$(awk -v g="$geno" 'BEGIN {print 1 - g}')
    plink2 --bfile "${out_dir}/tmp_chrY_female_chr22" \
       --geno "$geno_miss" \
       --nonfounders \
@@ -293,7 +293,7 @@ filt_chrY_female_gt() {
       --out "${bfile_out}"
 
    local miss_rm=$(awk 'END{print NR}' "${out_dir}/tmp_chrY_female_remove.snplist")
-   local geno_perc=$(echo "scale=0; $geno*100/1" | bc)
+   local geno_perc=$(awk -v g="$geno" 'BEGIN {printf "%d", g * 100}')
    echo -e "Sex-Specific\tRemove Y-chr SNPs with genotypes >$geno_perc% in females\t()\t($miss_rm)" >> "$log_file"
 }
 
