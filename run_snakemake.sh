@@ -7,7 +7,7 @@ set -u
 usage() {
     echo "Usage: $0 -s <step> -f <config> [-d <dry-run>] [-c <cores>] [-u <unlock>] [-h]"
     echo "Options:"
-    echo "  -s  Step to run (required): submit_initial_input, submit_fix_strands, or filter_info_and_vcf_files"
+    echo "  -s  Step to run (required): submit_initial_input, submit_fix_strands, or concat_convert_to_plink"
     echo "  -f  Path to imputation config file (points to the QC config file with qc_config)"
     echo "  -d  Run snakemake --dry-run"
     echo "  -c  Number of cores to use (default: 6)"
