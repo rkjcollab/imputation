@@ -274,18 +274,26 @@ filt_chrY_female_gt() {
       --make-bed \
       --out "${out_dir}/tmp_chrY_female"
 
-   # Recode chrY to chr22 since PLINK2 ignored female chrY calls during --geno
-   awk '{$1=22; print}' "${out_dir}/tmp_chrY_female.bim" > "${out_dir}/tmp_chrY_female_chr22.bim"
-   cp "${out_dir}/tmp_chrY_female.bed" "${out_dir}/tmp_chrY_female_chr22.bed"
-   cp "${out_dir}/tmp_chrY_female.fam" "${out_dir}/tmp_chrY_female_chr22.fam"
+   # Recode chrY to chr22 since PLINK2 ignores female chrY calls
+   awk '{$1=22; print}' "${out_dir}/tmp_chrY_female.bim" > "${out_dir}/tmp_chrY_female.bim.tmp"
+   mv "${out_dir}/tmp_chrY_female.bim.tmp" "${out_dir}/tmp_chrY_female.bim"
 
-   # --geno (1 - geno) keeps SNPs called in >= geno of females (SNPs to remove)
-   local geno_miss=$(awk -v g="$geno" 'BEGIN {print 1 - g}')
-   plink2 --bfile "${out_dir}/tmp_chrY_female_chr22" \
-      --geno "$geno_miss" \
-      --nonfounders \
-      --write-snplist \
-      --out "${out_dir}/tmp_chrY_female_remove"
+   # Missingness <= (1 - geno) means SNP called in >= geno of females (SNPs to
+   # remove). Uses --missing not --geno to avoid no variants remaining error
+   plink2 --bfile "${out_dir}/tmp_chrY_female" \
+      --missing variant-only \
+      --out "${out_dir}/tmp_chrY_female"
+
+   awk -v g="$geno" '
+      NR == 1 {
+         for (i=1; i<=NF; i++) {
+            if ($i == "ID") id=i
+            if ($i == "F_MISS") miss=i
+         }
+         next
+      }
+      $miss <= 1 - g {print $id}
+   ' "${out_dir}/tmp_chrY_female.vmiss" > "${out_dir}/tmp_chrY_female_remove.snplist"
 
    plink2 --bfile ${bfile} \
       --exclude "${out_dir}/tmp_chrY_female_remove.snplist" \
