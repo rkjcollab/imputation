@@ -303,6 +303,22 @@ git tag image-v1.2.1
 git push origin image-v1.2.1
 ```
 
+### Using a Release From Another Project
+
+When running this repo's pipeline for a separate project, set `repo` in
+`config_imp.yml` to a checkout of a release tag, not to the primary
+`imputation` repo development clone. The release sets both the code and the
+image version, since the image is named in `run_snakemake.sh`.:
+
+```
+git fetch --tags
+git worktree add ../imputation_v1.2.1 v1.2.1
+```
+
+Then set `repo: "/path/to/imputation_v1.2.1"` and run that checkout's
+`run_snakemake.sh`. Remove the worktree with
+`git worktree remove ../imputation_v1.2.1` once no longer needed.
+
 ### TODOs
 
 All ongoing development TODOs and notes are tracked in the
