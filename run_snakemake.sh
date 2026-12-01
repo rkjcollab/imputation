@@ -84,6 +84,8 @@ qc_dir="${qc_out_dir}/qc"
 mkdir -p "$qc_dir"
 
 out_dir=$(sed 's/#.*//' "$config" | grep "^out_dir:" | cut -d':' -f2 | tr -d ' "')
+# Create output dir if needed for the container mounts
+mkdir -p "$out_dir"
 repo=$(sed 's/#.*//' "$config" | grep "^repo:" | cut -d':' -f2 | tr -d ' "')
 use_cont=$(sed 's/#.*//' "$config" | grep "^use_cont:" | cut -d':' -f2 | tr -d ' "')
 cont_engine=$(sed 's/#.*//' "$config" | grep "^cont_engine:" | cut -d':' -f2 | tr -d ' "')
