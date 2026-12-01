@@ -154,11 +154,13 @@ its output files. Any imputation already prepared from the old QC output will
 be prepared again the next time it is run through the "submit_initital_input"
 step.
 
-Pre-filtering and sex checks are done once per input file for all chromosomes
-present in the input. SNP deduplication and HWE filtering are also done once
-per input file, for chromosomes 1-22, X, and Y. Imputation preparation is done
-only for the chromosomes requested in each imputation config file. ChrY can be
-prepared for imputation but currently can not be imputed.
+QC is done once per input file. It first subsets the input to chromosomes
+1-22, X, and Y, since other chromosomes (e.g., 0, XY, MT) aren't automatically
+handled by all pipeline tools. Pre-filtering, sex checks, SNP deduplication,
+and HWE filtering are done for all remaining chromosomes. Imputation
+preparation is done only for the chromosomes requested in each imputation
+config file. ChrY can be prepared for imputation but currently can not be
+imputed.
 
 
 ### Step 3
