@@ -13,7 +13,7 @@ Adapted from Michelle Daya's topmed_imputation pipeline.
 
 ### Apptainer
 
-The apptainer image is built from the Docker image matching this release
+The apptainer image is built from the Docker image used by this release
 (`ghcr.io/rkjcollab/imputation:1.2.0`). From the top level of this repository
 run:
 
@@ -25,7 +25,7 @@ apptainer build envs/env_imputation.sif \
 ### Docker
 
 To use Docker instead of apptainer, set `cont_engine: "docker"` in the config
-file. The image matching this release (`ghcr.io/rkjcollab/imputation:1.2.0`) is
+file. The image used by this release (`ghcr.io/rkjcollab/imputation:1.2.0`) is
 pulled from GHCR. The image is built for linux/amd64, so it runs under
 emulation (slower) on Apple Silicon Macs. If needed, the image can instead be
 built from the top level of this repository with:
@@ -269,24 +269,38 @@ commit.
 
 ### Releases and Image Versions
 
-The Docker image is built and pushed to GHCR by
-[publish-docker.yml](.github/workflows/publish-docker.yml) when a version tag
-(e.g., `v1.2.0`) is pushed. The image is tagged with that version (e.g.,
-`ghcr.io/rkjcollab/imputation:1.2.0`), and `run_snakemake.sh` and this README
-must be manually changed to name the same version. To make a release:
+Code releases and Docker images are versioned separately, so a code release
+(`v1.2.1`) only rebuilds the image when the image itself needs to change
+(indicated with an image tag `image-v1.2.0`).
 
-1. In a PR, as the last commit before merging, update the image version in
-   `docker_image` in `run_snakemake.sh` and in the Setup section of this
-   README.
+The image used by the code is named in `docker_image` in `run_snakemake.sh` and
+in the Setup section of this README, and may have an older version number than
+the code (e.g., code `v1.2.1` uses image `1.2.0`).
+
+To make a code release:
+
+1. In a PR, as the last commit before merging, make sure `docker_image` in
+   `run_snakemake.sh` and the Setup section of this README name the image the
+   code should use.
 2. Merge the PR to main.
-3. Tag the merge commit on main with the same version and push the tag, which
-   builds and pushes the image:
+3. Tag the merge commit on main and push the tag:
 
 ```
 git checkout main
 git pull
-git tag v1.2.0
-git push origin v1.2.0
+git tag v1.2.1
+git push origin v1.2.1
+```
+
+If `envs/` changed, also build a new image before tagging the code release.
+Choose a new image version, update `docker_image` in `run_snakemake.sh` and the
+Setup section of this README to it in the PR. After merging, tag with the image
+tag. This runs [publish-docker.yml](.github/workflows/publish-docker.yml),
+which builds the image from `envs/Dockerfile` and pushes it to GHCR:
+
+```
+git tag image-v1.2.1
+git push origin image-v1.2.1
 ```
 
 ### TODOs
