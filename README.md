@@ -230,6 +230,23 @@ files for a reference of all variants that were attempted to be imputed and
 deleting the large, unfiltered chr*.dose.vcf.gz files. The filtered PLINK files
 are kept instead for downstream analyses.
 
+### Moving a Project to Another Machine
+
+The pipeline is intended to be run start to finish on one machine. To move a
+project partway through (such as if imputed download/filtering requires an
+HPC), copy the QC and imputation output (ideally under a single `project`
+directory, but potentially separate) as well as the `input` data and ID lists
+to the new machine. Use `rsync -a` so that file timestamps are kept for
+snakemake:
+
+```
+rsync -a /path/to/input/ hpc:/path/to/input/
+rsync -a /path/to/project/ hpc:/path/to/project/
+```
+
+Then make copies of the QC and imputation config files with the new paths
+(and `cont_engine` if needed), and continue from the new machine.
+
 ## Development Notes
 
 Development requires the conda environment (see
