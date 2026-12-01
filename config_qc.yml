@@ -2,7 +2,8 @@
 
 # QC settings for one input file/study. QC is run once and its output in
 # qc_out_dir/qc is shared by every imputation config file (config_imp.yml)
-# whose qc_config points to this file.
+# whose qc_config points to this file. QC keeps only chr 1-22, X, and Y from
+# the input.
 
 ### TODO: Update QC settings
 orig_build: "hg19"  #  either "hg19" or "hg38"
