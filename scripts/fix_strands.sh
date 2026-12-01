@@ -19,7 +19,7 @@ chr=($chr)
 
 #Get list of SNPs to flip
 Rscript --vanilla ${code_dir}/scripts/get_strand_flip_snp_names.R \
-    ${out_dir}/pre_qc ${out_dir}/post_qc
+    -p ${out_dir}/pre_qc -o ${out_dir}/post_qc
 
 #Create vcf files for uploading to imputation server for QC
 to_build_num=$(echo "$to_build" | grep -o '[0-9]\+')
