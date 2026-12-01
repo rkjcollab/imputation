@@ -22,17 +22,9 @@ while getopts p:o:c:b:s:k:h:l: opt; do
    esac
 done
 
-# QC is run once per input file, on all chr in the input that can be imputed
-# (1-22, X, Y). Panel-specific prep (chr subset, liftover, strand ambiguous
-# SNP removal, VCF export) is done per imputation run by create_initial_input.sh.
-# Current code ALWAYS applies less strict HWE for chr6.
-# Note that PLINK1.9 input is required.
-# Note that id_keep_list and hwe_filt_list are optional.
-
-#TODO: should this be split into different bash scripts? Different
-# snakefile rules?
-#TODO: better way to handle all the file copying here for different
-# branching logic?
+# QC is run once per input file, on all standard chr in the input (1-22, X, Y).
+# Imputation panel-specific prep (chr subset, liftover, strand ambiguous SNP
+# removal, VCF export) is done per imputation run by create_initial_input.sh.
 
 #### Pre-filtering ------------------------------------------------------------
 
@@ -55,7 +47,7 @@ ct_var_plink_prefix=$(awk 'END{print NR}' "${plink_prefix}.bim")
 ct_samp_plink_prefix=$(awk 'END{print NR}' "${plink_prefix}.fam")
 echo -e "Summary\tRaw data counts\t${ct_samp_plink_prefix}\t${ct_var_plink_prefix}" >> "$log_file"
 chr_in_file=$(cut -f1 "${plink_prefix}.bim" | awk '!seen[$1]++' | tr '\n' ' ')
-echo -e "Summary\tChr in file: ${chr_in_file}\t()\t()" >> "$log_file"
+echo -e "Summary\tChr in file: ${chr_in_file}\t\t" >> "$log_file"
 
 # Subset to list of IDs, if provided
 plink_prefix_name=$(basename "${plink_prefix}")
@@ -85,14 +77,28 @@ else
    cp "${plink_prefix}.fam" "${out_dir}/tmp_subset.fam"
 fi
 
-# Remove SNPs missingness > 20%
+# Subset to standard chr (1-22, X, Y) handled by most/all commands, before any
+# filtering
+check_file_exists "${out_dir}/tmp_subset.bim"
+chr_removed=$(cut -f1 "${out_dir}/tmp_subset.bim" |
+   awk '!/^(chr)?([1-9]|1[0-9]|2[0-4]|X|Y)$/ && !seen[$1]++' | tr '\n' ' ')
+echo -e "Summary\tChr removed (not 1-22, X, Y): ${chr_removed:-none}\t\t" >> "$log_file"
 plink2 --bfile "${out_dir}/tmp_subset" \
+   --chr 1-22 X Y \
+   --make-bed \
+   --out "${out_dir}/tmp_chr_subset"
+check_file_exists "${out_dir}/tmp_chr_subset.bim"
+ct_var_chr=$(awk 'END{print NR}' "${out_dir}/tmp_chr_subset.bim")
+ct_samp_chr=$(awk 'END{print NR}' "${out_dir}/tmp_chr_subset.fam")
+echo -e "Summary\tData counts after subset to chr 1-22, X, Y\t${ct_samp_chr}\t${ct_var_chr}" >> "$log_file"
+
+# Remove SNPs missingness > 20%
+plink2 --bfile "${out_dir}/tmp_chr_subset" \
    --geno 0.2 \
    --make-bed \
    --out "${out_dir}/tmp_miss_rm"
-check_file_exists "${out_dir}/tmp_subset.bim"
 check_file_exists "${out_dir}/tmp_miss_rm.bim"
-ct_orig=$(awk 'END{print NR}' "${out_dir}/tmp_subset.bim")
+ct_orig=$(awk 'END{print NR}' "${out_dir}/tmp_chr_subset.bim")
 ct_miss=$(awk 'END{print NR}' "${out_dir}/tmp_miss_rm.bim")
 miss_rm=$((ct_orig - ct_miss))
 echo -e "Pre-Filtering\tRemove SNPs with missingness > 20%\t()\t($miss_rm)" >> "$log_file"
@@ -451,21 +457,10 @@ fi
 
 # SNP Deduplication -----------------------------------------------------------
 
-# Subset to chr that can be imputed. Subsetting to the chr requested for a
-# given imputation run is done later in create_initial_input.sh.
-plink2 --bfile "${out_dir}/tmp_pre_qc_sexcheck" \
-   --chr 1-22 X Y \
-   --make-bed \
-   --out "${out_dir}/tmp_pre_qc_chr"
-check_file_exists "${out_dir}/tmp_pre_qc_chr.bim"
-ct_var_chr=$(awk 'END{print NR}' "${out_dir}/tmp_pre_qc_chr.bim")
-ct_samp_chr=$(awk 'END{print NR}' "${out_dir}/tmp_pre_qc_chr.fam")
-echo -e "Summary\tData counts after subset to chr 1-22, X, Y\t${ct_samp_chr}\t${ct_var_chr}" >> "$log_file"
-
 # Deduplicate and set all variant IDs to chr:pos:ref:alt
 # First, if duplicate IDs have different missingness, remove the SNP with
 # more missingness.
-plink2 --bfile "${out_dir}/tmp_pre_qc_chr" \
+plink2 --bfile "${out_dir}/tmp_pre_qc_sexcheck" \
    --missing --freq \
    --make-pgen \
    --out "${out_dir}/tmp_dedup"
@@ -473,7 +468,7 @@ Rscript ${code_dir}/scripts/dedup_miss.R \
    -v "${out_dir}/tmp_dedup.vmiss" \
    -p "${out_dir}/tmp_dedup.pvar" \
    -l "$log_file"
-plink2 --bfile "${out_dir}/tmp_pre_qc_chr" \
+plink2 --bfile "${out_dir}/tmp_pre_qc_sexcheck" \
    --make-bed \
    --exclude "${out_dir}/tmp_dedup_rm.txt" \
    --out "${out_dir}/tmp_dedup_rm"
