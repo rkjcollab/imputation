@@ -17,7 +17,7 @@ while getopts i:o:c:n:b:t:l: opt; do
    esac
 done
 
-# Prepares QC'd data from qc.sh (pre_qc_hwe) for a single imputation run:
+# Prepares QC'd data from qc.sh (qc_final) for a single imputation run:
 # subsets to the requested chr, lifts over (if needed), removes strand
 # ambiguous SNPs, and writes VCF files split by chr.
 
