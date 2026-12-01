@@ -47,12 +47,12 @@ jq -r --arg host "$host_d" '.outputParams[].files[] | "\($host)/share/results/\(
   ${out_dir}/job_metadata.json > ${out_dir}/job_download_links.txt
 
 # Download with aria2 (recommended by server)
-# Raise --min-split-size to avoid hitting imputation server download limit
-#TODO: may need to switch back to wget or curl, this is not working well
+# Each split piece of a file counts toward the server's download limit for that
+# file, so download each file in one piece and download several files at once
 download_dir="${out_dir}/tmp_download_${job_id}"
 mkdir -p "$download_dir"
 aria2c \
-  -j 2 -x 2 --split=2 --min-split-size=500M --continue=true \
+  -j 4 -x 1 --split=1 --continue=true \
   -i "${out_dir}/job_download_links.txt" -d "$download_dir"
 
 # All downloads succeeded, so move into out_dir and delete temp folder
