@@ -42,7 +42,7 @@ check_file_exists "${qc_prefix}.bim"
 ct_var_qc=$(awk 'END{print NR}' "${qc_prefix}.bim")
 ct_samp_qc=$(awk 'END{print NR}' "${qc_prefix}.fam")
 echo -e "Summary\tData counts after QC (see QC summary)\t${ct_samp_qc}\t${ct_var_qc}" >> "$log_file"
-echo -e "Summary\tChr requested: ${chr[*]}\t()\t()" >> "$log_file"
+echo -e "Summary\tChr requested: ${chr[*]}\t\t" >> "$log_file"
 
 # Subset to given chr list ----------------------------------------------------
 
