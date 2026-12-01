@@ -13,7 +13,7 @@
 set -e
 set -u
 
-while getopts n:r:m:p:d:o: opt; do
+while getopts n:r:m:p:d:o:t:g: opt; do
    case "${opt}" in
       n) chr=${OPTARG};;
       r) rsq=${OPTARG};;
@@ -21,6 +21,8 @@ while getopts n:r:m:p:d:o: opt; do
       p) plink_prefix=${OPTARG};;
       d) dir=${OPTARG};;
       o) option=${OPTARG};;
+      t) threads=${OPTARG};;
+      g) mem_mb=${OPTARG};;
       \?) echo "Invalid option -$OPTARG" >&2
       exit 1;;
    esac
@@ -57,12 +59,14 @@ if [ "$option" = "gt" ]; then
         awk 'BEGIN{OFS="\t"; print "#IID","SEX"} {print $1"_"$2, $5}' \
             "${plink_prefix}.fam" > "${out_dir}/tmp_chr${chr}.psam"
         plink2 --vcf "${in_dir}/chr${chr}.dose.vcf.gz" \
+            --threads "$threads" --memory "$mem_mb" \
             --export vcf 'bgz' \
             --extract "${out_dir}/chr${chr}_maf${maf}_rsq${rsq}_snps.txt" \
             --psam "${out_dir}/tmp_chr${chr}.psam" \
             --out "${out_dir}/tmp_chr${chr}_clean"
     else
         plink2 --vcf "${in_dir}/chr${chr}.dose.vcf.gz" \
+            --threads "$threads" --memory "$mem_mb" \
             --export vcf 'bgz' \
             --extract "${out_dir}/chr${chr}_maf${maf}_rsq${rsq}_snps.txt" \
             --out "${out_dir}/tmp_chr${chr}_clean"
@@ -72,13 +76,13 @@ if [ "$option" = "gt" ]; then
 elif [ "$option" = "all" ]; then
     # Filter VCF to these IDs using bcftools
     # NOTE: will add sex information at conversion to PLINK in later script
-    bcftools view --include ID==@"${out_dir}/chr${chr}_maf${maf}_rsq${rsq}_snps.txt" \
+    bcftools view --threads "$threads" --include ID==@"${out_dir}/chr${chr}_maf${maf}_rsq${rsq}_snps.txt" \
         "${in_dir}/chr${chr}.dose.vcf.gz" \
         -Oz -o "${out_dir}/tmp_chr${chr}_clean.vcf.gz"
 fi
 
 # Finally, clean up RSIDs that may have appeared more than once, mainly '.' IDs.
-bcftools filter -i \
+bcftools filter --threads "$threads" -i \
     "$to_filt" \
     "${out_dir}/tmp_chr${chr}_clean.vcf.gz" -o "${out_dir}/chr${chr}_clean.vcf.gz"
 tabix "${out_dir}/chr${chr}_clean.vcf.gz"

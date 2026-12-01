@@ -1,5 +1,5 @@
 rule download_results:
-    threads: 16
+    threads: 4
     # Zips are temp files so each is deleted after being unzipped
     output:
         temp([f"{out_dir}/imputed/chr_{c}.zip" for c in chr_noY])
@@ -50,6 +50,9 @@ rule filter_info_and_vcf_files:
 
 
 rule filter_info_and_vcf_files_helper:
+    threads: 4
+    resources:
+        mem_mb=8000
     input:
         f"{out_dir}/imputed/chr{{chr}}.dose.vcf.gz"
     output:
@@ -67,11 +70,17 @@ rule filter_info_and_vcf_files_helper:
             -p {out_dir}/pre_qc/pre_qc \
             -d {out_dir} \
             -o {opt} \
+            -t {threads} \
+            -g {resources.mem_mb} \
            > {log} 2>&1
         """
 
 
 rule concat_convert_to_plink:
+    # Runs alone after all filter jobs, so uses all cores given to snakemake
+    threads: workflow.cores
+    resources:
+        mem_mb=16000
     input:
         [f"{out_dir}/imputed_clean_maf{maf}_rsq{rsq}/chr{c}_clean.vcf.gz" for c in chr_noY]
     output:
@@ -87,5 +96,7 @@ rule concat_convert_to_plink:
         bash {params.script} \
             -p {out_dir}/pre_qc/pre_qc \
             -d {out_dir}/imputed_clean_maf{maf}_rsq{rsq} \
+            -t {threads} \
+            -g {resources.mem_mb} \
             > {log} 2>&1
         """
