@@ -119,9 +119,8 @@ bash run_snakemake.sh \
 
 ```
 
-Note that you can add "-d" to run a snakemake --dry-run, use "-c" to set the
-number of cores used (the default is 6), or use "-h" to show the run script
-help message.
+Note that you can add "-d" to run a snakemake --dry-run or use "-h" to show
+the run script help message.
 
 This will create and upload the initial input files to the imputation server
 and panel selected in the config file.
@@ -213,22 +212,38 @@ zip_pw: "abc123zyx987"  # add from email when imputed job finishes
 
 ```
 
-Use the "run_snakemake.sh" to run the pipeline through the
-"filter_info_and_vcf_files" step:
+Use the "run_snakemake.sh" to run the pipeline through the final
+"concat_convert_to_plink" step:
 
 ```
 bash run_snakemake.sh \
-    -s filter_info_and_vcf_files \
+    -s concat_convert_to_plink \
     -f /path/to/project/config_imp.yml
 
 ```
+
+Note that you should use "-c" to set the number of cores used (the default is
+6). For "-c", use the default 6 (or fewer than the number of cores) locally. On
+an HPC, set "-c" to the number of CPUs requested for the job. Filtering in Step
+4 runs one chromosome per 4 cores, each with up to 8G of memory, so
+`--cpus-per-task=16` with `-c 16` and `--mem=48G` filters four chromosomes at
+a time.
+
+This downloads, unzips, and filters each chromosome, then merges them into one
+VCF file (`chr_all_concat.vcf.gz`) and one set of PLINK2 files
+(`chr_all_concat.pgen/.pvar/.psam`) in the `imputed_clean_maf*_rsq*` folder.
+
+With `opt: "gt"`, the filtered VCF files keep only genotypes (GT). With
+`opt: "all"`, the filtered VCF files keep all dosage information output by the
+imputation server (e.g., DS, HDS, GP). Either way, the final PLINK2 files keep
+only genotypes (GT).
 
 Each downloaded chr_*.zip file is deleted automatically once it has been
 unzipped. The unzipped chr*.dose.vcf.gz and chr*.info.gz files are kept in the
 imputed folder. Once filtering is complete, recommend keeping the chr*.info.gz
 files for a reference of all variants that were attempted to be imputed and
-deleting the large, unfiltered chr*.dose.vcf.gz files. The filtered PLINK files
-are kept instead for downstream analyses.
+deleting the large, unfiltered chr*.dose.vcf.gz files. The filtered VCF and
+PLINK files are kept instead for downstream analyses.
 
 ### Moving a Project to Another Machine
 
