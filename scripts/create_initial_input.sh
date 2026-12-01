@@ -17,7 +17,7 @@ while getopts i:o:c:n:b:t:l: opt; do
    esac
 done
 
-# Prepares QC'd data from qc.sh (pre_qc_hwe) for a single imputation run:
+# Prepares QC'd data from qc.sh (qc_final) for a single imputation run:
 # subsets to the requested chr, lifts over (if needed), removes strand
 # ambiguous SNPs, and writes VCF files split by chr.
 
@@ -42,7 +42,7 @@ check_file_exists "${qc_prefix}.bim"
 ct_var_qc=$(awk 'END{print NR}' "${qc_prefix}.bim")
 ct_samp_qc=$(awk 'END{print NR}' "${qc_prefix}.fam")
 echo -e "Summary\tData counts after QC (see QC summary)\t${ct_samp_qc}\t${ct_var_qc}" >> "$log_file"
-echo -e "Summary\tChr requested: ${chr[*]}\t()\t()" >> "$log_file"
+echo -e "Summary\tChr requested: ${chr[*]}\t\t" >> "$log_file"
 
 # Subset to given chr list ----------------------------------------------------
 

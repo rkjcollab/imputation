@@ -119,9 +119,8 @@ bash run_snakemake.sh \
 
 ```
 
-Note that you can add "-d" to run a snakemake --dry-run, use "-c" to set the
-number of cores used (the default is 6), or use "-h" to show the run script
-help message.
+Note that you can add "-d" to run a snakemake --dry-run or use "-h" to show
+the run script help message.
 
 This will create and upload the initial input files to the imputation server
 and panel selected in the config file.
@@ -154,11 +153,13 @@ its output files. Any imputation already prepared from the old QC output will
 be prepared again the next time it is run through the "submit_initital_input"
 step.
 
-Pre-filtering and sex checks are done once per input file for all chromosomes
-present in the input. SNP deduplication and HWE filtering are also done once
-per input file, for chromosomes 1-22, X, and Y. Imputation preparation is done
-only for the chromosomes requested in each imputation config file. ChrY can be
-prepared for imputation but currently can not be imputed.
+QC is done once per input file. It first subsets the input to chromosomes
+1-22, X, and Y, since other chromosomes (e.g., 0, XY, MT) aren't automatically
+handled by all pipeline tools. Pre-filtering, sex checks, SNP deduplication,
+and HWE filtering are done for all remaining chromosomes. Imputation
+preparation is done only for the chromosomes requested in each imputation
+config file. ChrY can be prepared for imputation but currently can not be
+imputed.
 
 
 ### Step 3
@@ -211,22 +212,55 @@ zip_pw: "abc123zyx987"  # add from email when imputed job finishes
 
 ```
 
-Use the "run_snakemake.sh" to run the pipeline through the
-"filter_info_and_vcf_files" step:
+Use the "run_snakemake.sh" to run the pipeline through the final
+"concat_convert_to_plink" step:
 
 ```
 bash run_snakemake.sh \
-    -s filter_info_and_vcf_files \
+    -s concat_convert_to_plink \
     -f /path/to/project/config_imp.yml
 
 ```
+
+Note that you should use "-c" to set the number of cores used (the default is
+6). For "-c", use the default 6 (or fewer than the number of cores) locally. On
+an HPC, set "-c" to the number of CPUs requested for the job. Filtering in Step
+4 runs one chromosome per 4 cores, each with up to 8G of memory, so
+`--cpus-per-task=16` with `-c 16` and `--mem=48G` filters four chromosomes at
+a time.
+
+This downloads, unzips, and filters each chromosome, then merges them into one
+VCF file (`chr_all_concat.vcf.gz`) and one set of PLINK2 files
+(`chr_all_concat.pgen/.pvar/.psam`) in the `imputed_clean_maf*_rsq*` folder.
+
+With `opt: "gt"`, the filtered VCF files keep only genotypes (GT). With
+`opt: "all"`, the filtered VCF files keep all dosage information output by the
+imputation server (e.g., DS, HDS, GP). Either way, the final PLINK2 files keep
+only genotypes (GT).
 
 Each downloaded chr_*.zip file is deleted automatically once it has been
 unzipped. The unzipped chr*.dose.vcf.gz and chr*.info.gz files are kept in the
 imputed folder. Once filtering is complete, recommend keeping the chr*.info.gz
 files for a reference of all variants that were attempted to be imputed and
-deleting the large, unfiltered chr*.dose.vcf.gz files. The filtered PLINK files
-are kept instead for downstream analyses.
+deleting the large, unfiltered chr*.dose.vcf.gz files. The filtered VCF and
+PLINK files are kept instead for downstream analyses.
+
+### Moving a Project to Another Machine
+
+The pipeline is intended to be run start to finish on one machine. To move a
+project partway through (such as if imputed download/filtering requires an
+HPC), copy the QC and imputation output (ideally under a single `project`
+directory, but potentially separate) as well as the `input` data and ID lists
+to the new machine. Use `rsync -a` so that file timestamps are kept for
+snakemake:
+
+```
+rsync -a /path/to/input/ hpc:/path/to/input/
+rsync -a /path/to/project/ hpc:/path/to/project/
+```
+
+Then make copies of the QC and imputation config files with the new paths
+(and `cont_engine` if needed), and continue from the new machine.
 
 ## Development Notes
 

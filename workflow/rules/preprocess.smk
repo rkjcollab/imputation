@@ -6,9 +6,9 @@ rule qc:
         f"{plink_dir}/{plink_prefix_name}.bim",
         f"{plink_dir}/{plink_prefix_name}.fam"
     output:
-        f"{qc_dir}/pre_qc_hwe.bed",
-        f"{qc_dir}/pre_qc_hwe.bim",
-        f"{qc_dir}/pre_qc_hwe.fam"
+        f"{qc_dir}/qc_final.bed",
+        f"{qc_dir}/qc_final.bim",
+        f"{qc_dir}/qc_final.fam"
     log:
         f"{qc_dir}/qc.log"
     params:
@@ -51,9 +51,9 @@ rule qc:
 # Need "" around chr_str to keep all as single input
 rule create_initial_input:
     input:
-        f"{qc_dir}/pre_qc_hwe.bed",
-        f"{qc_dir}/pre_qc_hwe.bim",
-        f"{qc_dir}/pre_qc_hwe.fam"
+        f"{qc_dir}/qc_final.bed",
+        f"{qc_dir}/qc_final.bim",
+        f"{qc_dir}/qc_final.fam"
     output:
         [f"{out_dir}/pre_qc/chr{c}_pre_qc.vcf.gz" for c in chr]
     log:
@@ -64,7 +64,7 @@ rule create_initial_input:
     shell:
         """
         bash {params.script} \
-            -i {qc_dir}/pre_qc_hwe \
+            -i {qc_dir}/qc_final \
             -o {out_dir}/pre_qc \
             -c {code_dir} \
             -n "{chr_str}" \

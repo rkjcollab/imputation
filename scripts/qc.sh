@@ -22,17 +22,9 @@ while getopts p:o:c:b:s:k:h:l: opt; do
    esac
 done
 
-# QC is run once per input file, on all chr in the input that can be imputed
-# (1-22, X, Y). Panel-specific prep (chr subset, liftover, strand ambiguous
-# SNP removal, VCF export) is done per imputation run by create_initial_input.sh.
-# Current code ALWAYS applies less strict HWE for chr6.
-# Note that PLINK1.9 input is required.
-# Note that id_keep_list and hwe_filt_list are optional.
-
-#TODO: should this be split into different bash scripts? Different
-# snakefile rules?
-#TODO: better way to handle all the file copying here for different
-# branching logic?
+# QC is run once per input file, on all standard chr in the input (1-22, X, Y).
+# Imputation panel-specific prep (chr subset, liftover, strand ambiguous SNP
+# removal, VCF export) is done per imputation run by create_initial_input.sh.
 
 #### Pre-filtering ------------------------------------------------------------
 
@@ -55,7 +47,7 @@ ct_var_plink_prefix=$(awk 'END{print NR}' "${plink_prefix}.bim")
 ct_samp_plink_prefix=$(awk 'END{print NR}' "${plink_prefix}.fam")
 echo -e "Summary\tRaw data counts\t${ct_samp_plink_prefix}\t${ct_var_plink_prefix}" >> "$log_file"
 chr_in_file=$(cut -f1 "${plink_prefix}.bim" | awk '!seen[$1]++' | tr '\n' ' ')
-echo -e "Summary\tChr in file: ${chr_in_file}\t()\t()" >> "$log_file"
+echo -e "Summary\tChr in file: ${chr_in_file}\t\t" >> "$log_file"
 
 # Subset to list of IDs, if provided
 plink_prefix_name=$(basename "${plink_prefix}")
@@ -85,14 +77,28 @@ else
    cp "${plink_prefix}.fam" "${out_dir}/tmp_subset.fam"
 fi
 
-# Remove SNPs missingness > 20%
+# Subset to standard chr (1-22, X, Y) handled by most/all commands, before any
+# filtering
+check_file_exists "${out_dir}/tmp_subset.bim"
+chr_removed=$(cut -f1 "${out_dir}/tmp_subset.bim" |
+   awk '!/^(chr)?([1-9]|1[0-9]|2[0-4]|X|Y)$/ && !seen[$1]++' | tr '\n' ' ')
+echo -e "Summary\tChr removed (not 1-22, X, Y): ${chr_removed:-none}\t\t" >> "$log_file"
 plink2 --bfile "${out_dir}/tmp_subset" \
+   --chr 1-22 X Y \
+   --make-bed \
+   --out "${out_dir}/tmp_chr_subset"
+check_file_exists "${out_dir}/tmp_chr_subset.bim"
+ct_var_chr=$(awk 'END{print NR}' "${out_dir}/tmp_chr_subset.bim")
+ct_samp_chr=$(awk 'END{print NR}' "${out_dir}/tmp_chr_subset.fam")
+echo -e "Summary\tData counts after subset to chr 1-22, X, Y\t${ct_samp_chr}\t${ct_var_chr}" >> "$log_file"
+
+# Remove SNPs missingness > 20%
+plink2 --bfile "${out_dir}/tmp_chr_subset" \
    --geno 0.2 \
    --make-bed \
    --out "${out_dir}/tmp_miss_rm"
-check_file_exists "${out_dir}/tmp_subset.bim"
 check_file_exists "${out_dir}/tmp_miss_rm.bim"
-ct_orig=$(awk 'END{print NR}' "${out_dir}/tmp_subset.bim")
+ct_orig=$(awk 'END{print NR}' "${out_dir}/tmp_chr_subset.bim")
 ct_miss=$(awk 'END{print NR}' "${out_dir}/tmp_miss_rm.bim")
 miss_rm=$((ct_orig - ct_miss))
 echo -e "Pre-Filtering\tRemove SNPs with missingness > 20%\t()\t($miss_rm)" >> "$log_file"
@@ -151,27 +157,27 @@ maf_rm=$((ct_miss - ct_maf))
 echo -e "Pre-Filtering\tRemove SNPs with MAF < 0.000001\t()\t($maf_rm)" >> "$log_file"
 
 # Make non-tmp version of files
-cp "${out_dir}/tmp_maf_rm.bim" "${out_dir}/pre_qc_prefilt.bim"
-cp "${out_dir}/tmp_maf_rm.bed" "${out_dir}/pre_qc_prefilt.bed"
-cp "${out_dir}/tmp_maf_rm.fam" "${out_dir}/pre_qc_prefilt.fam"
+cp "${out_dir}/tmp_maf_rm.bim" "${out_dir}/qc_prefilt.bim"
+cp "${out_dir}/tmp_maf_rm.bed" "${out_dir}/qc_prefilt.bed"
+cp "${out_dir}/tmp_maf_rm.fam" "${out_dir}/qc_prefilt.fam"
 
 # Add section to log file
-check_file_exists "${out_dir}/pre_qc_prefilt.bim"
-ct_var_prefilt=$(awk 'END{print NR}' "${out_dir}/pre_qc_prefilt.bim")
-ct_samp_prefilt=$(awk 'END{print NR}' "${out_dir}/pre_qc_prefilt.fam")
+check_file_exists "${out_dir}/qc_prefilt.bim"
+ct_var_prefilt=$(awk 'END{print NR}' "${out_dir}/qc_prefilt.bim")
+ct_samp_prefilt=$(awk 'END{print NR}' "${out_dir}/qc_prefilt.fam")
 echo -e "Summary\tData counts after pre-filtering\t${ct_samp_prefilt}\t${ct_var_prefilt}" >> "$log_file"
 
 #### Sex-specific -------------------------------------------------------------
 
 # TO NOTE: this section is selected based on presence in input file,
 # not based on provided list of chr to process.
-if cut -f1 "${out_dir}/pre_qc_prefilt.bim" | grep -Eq '^(X|chrX)$'; then
+if cut -f1 "${out_dir}/qc_prefilt.bim" | grep -Eq '^(X|chrX)$'; then
    echo "Optional: X chromosome sex-specific steps will be run."
    x_flag=1
 else
    x_flag=0
 fi
-if cut -f1 "${out_dir}/pre_qc_prefilt.bim" | grep -Eq '^(Y|chrY)$'; then
+if cut -f1 "${out_dir}/qc_prefilt.bim" | grep -Eq '^(Y|chrY)$'; then
    echo "Optional: Y chromosome sex-specific steps will be run."
    y_flag=1
 else
@@ -274,18 +280,26 @@ filt_chrY_female_gt() {
       --make-bed \
       --out "${out_dir}/tmp_chrY_female"
 
-   # Recode chrY to chr22 since PLINK2 ignored female chrY calls during --geno
-   awk '{$1=22; print}' "${out_dir}/tmp_chrY_female.bim" > "${out_dir}/tmp_chrY_female_chr22.bim"
-   cp "${out_dir}/tmp_chrY_female.bed" "${out_dir}/tmp_chrY_female_chr22.bed"
-   cp "${out_dir}/tmp_chrY_female.fam" "${out_dir}/tmp_chrY_female_chr22.fam"
+   # Recode chrY to chr22 since PLINK2 ignores female chrY calls
+   awk '{$1=22; print}' "${out_dir}/tmp_chrY_female.bim" > "${out_dir}/tmp_chrY_female.bim.tmp"
+   mv "${out_dir}/tmp_chrY_female.bim.tmp" "${out_dir}/tmp_chrY_female.bim"
 
-   # --geno (1 - geno) keeps SNPs called in >= geno of females (SNPs to remove)
-   local geno_miss=$(awk -v g="$geno" 'BEGIN {print 1 - g}')
-   plink2 --bfile "${out_dir}/tmp_chrY_female_chr22" \
-      --geno "$geno_miss" \
-      --nonfounders \
-      --write-snplist \
-      --out "${out_dir}/tmp_chrY_female_remove"
+   # Missingness <= (1 - geno) means SNP called in >= geno of females (SNPs to
+   # remove). Uses --missing not --geno to avoid no variants remaining error
+   plink2 --bfile "${out_dir}/tmp_chrY_female" \
+      --missing variant-only \
+      --out "${out_dir}/tmp_chrY_female"
+
+   awk -v g="$geno" '
+      NR == 1 {
+         for (i=1; i<=NF; i++) {
+            if ($i == "ID") id=i
+            if ($i == "F_MISS") miss=i
+         }
+         next
+      }
+      $miss <= 1 - g {print $id}
+   ' "${out_dir}/tmp_chrY_female.vmiss" > "${out_dir}/tmp_chrY_female_remove.snplist"
 
    plink2 --bfile ${bfile} \
       --exclude "${out_dir}/tmp_chrY_female_remove.snplist" \
@@ -301,13 +315,13 @@ filt_chrY_female_gt() {
 if [ "$y_flag" -eq 1 ]; then
    echo "Optional: filtering chrY SNPs with missingness >20% in males."
    filt_chrY_male_miss \
-      "${out_dir}/pre_qc_prefilt" \
+      "${out_dir}/qc_prefilt" \
       0.2 \
       "${out_dir}/tmp_chrY_male_miss_rm"
 else
-   cp "${out_dir}/pre_qc_prefilt.bim" "${out_dir}/tmp_chrY_male_miss_rm.bim"
-   cp "${out_dir}/pre_qc_prefilt.bed" "${out_dir}/tmp_chrY_male_miss_rm.bed"
-   cp "${out_dir}/pre_qc_prefilt.fam" "${out_dir}/tmp_chrY_male_miss_rm.fam"
+   cp "${out_dir}/qc_prefilt.bim" "${out_dir}/tmp_chrY_male_miss_rm.bim"
+   cp "${out_dir}/qc_prefilt.bed" "${out_dir}/tmp_chrY_male_miss_rm.bed"
+   cp "${out_dir}/qc_prefilt.fam" "${out_dir}/tmp_chrY_male_miss_rm.fam"
 fi
 
 # Remove X-chr SNPs with heterozygosity >5% in males
@@ -420,44 +434,33 @@ fi
 
 if [[ "$x_flag" -eq 1 || "$y_flag" -eq 1 ]]; then
    # Make non-tmp version of files
-   cp "${out_dir}/tmp_chrY_female_miss_rm_2.bim" "${out_dir}/pre_qc_sexcheck.bim"
-   cp "${out_dir}/tmp_chrY_female_miss_rm_2.bed" "${out_dir}/pre_qc_sexcheck.bed"
-   cp "${out_dir}/tmp_chrY_female_miss_rm_2.fam" "${out_dir}/pre_qc_sexcheck.fam"
+   cp "${out_dir}/tmp_chrY_female_miss_rm_2.bim" "${out_dir}/qc_sexcheck.bim"
+   cp "${out_dir}/tmp_chrY_female_miss_rm_2.bed" "${out_dir}/qc_sexcheck.bed"
+   cp "${out_dir}/tmp_chrY_female_miss_rm_2.fam" "${out_dir}/qc_sexcheck.fam"
 
    # Add section to log file
-   check_file_exists "${out_dir}/pre_qc_sexcheck.bim"
-   ct_var_sexcheck=$(awk 'END{print NR}' "${out_dir}/pre_qc_sexcheck.bim")
-   ct_samp_sexcheck=$(awk 'END{print NR}' "${out_dir}/pre_qc_sexcheck.fam")
+   check_file_exists "${out_dir}/qc_sexcheck.bim"
+   ct_var_sexcheck=$(awk 'END{print NR}' "${out_dir}/qc_sexcheck.bim")
+   ct_samp_sexcheck=$(awk 'END{print NR}' "${out_dir}/qc_sexcheck.fam")
    echo -e "Summary\tData counts after sex-specific checks\t${ct_samp_sexcheck}\t${ct_var_sexcheck}" >> "$log_file"
 
    # Make tmp files for next section
-   cp "${out_dir}/pre_qc_sexcheck.bim" "${out_dir}/tmp_pre_qc_sexcheck.bim"
-   cp "${out_dir}/pre_qc_sexcheck.bed" "${out_dir}/tmp_pre_qc_sexcheck.bed"
-   cp "${out_dir}/pre_qc_sexcheck.fam" "${out_dir}/tmp_pre_qc_sexcheck.fam"
+   cp "${out_dir}/qc_sexcheck.bim" "${out_dir}/tmp_qc_sexcheck.bim"
+   cp "${out_dir}/qc_sexcheck.bed" "${out_dir}/tmp_qc_sexcheck.bed"
+   cp "${out_dir}/qc_sexcheck.fam" "${out_dir}/tmp_qc_sexcheck.fam"
 else
    # Make tmp version of files in case this section not run
-   cp "${out_dir}/pre_qc_prefilt.bim" "${out_dir}/tmp_pre_qc_sexcheck.bim"
-   cp "${out_dir}/pre_qc_prefilt.bed" "${out_dir}/tmp_pre_qc_sexcheck.bed"
-   cp "${out_dir}/pre_qc_prefilt.fam" "${out_dir}/tmp_pre_qc_sexcheck.fam"
+   cp "${out_dir}/qc_prefilt.bim" "${out_dir}/tmp_qc_sexcheck.bim"
+   cp "${out_dir}/qc_prefilt.bed" "${out_dir}/tmp_qc_sexcheck.bed"
+   cp "${out_dir}/qc_prefilt.fam" "${out_dir}/tmp_qc_sexcheck.fam"
 fi
 
 # SNP Deduplication -----------------------------------------------------------
 
-# Subset to chr that can be imputed. Subsetting to the chr requested for a
-# given imputation run is done later in create_initial_input.sh.
-plink2 --bfile "${out_dir}/tmp_pre_qc_sexcheck" \
-   --chr 1-22 X Y \
-   --make-bed \
-   --out "${out_dir}/tmp_pre_qc_chr"
-check_file_exists "${out_dir}/tmp_pre_qc_chr.bim"
-ct_var_chr=$(awk 'END{print NR}' "${out_dir}/tmp_pre_qc_chr.bim")
-ct_samp_chr=$(awk 'END{print NR}' "${out_dir}/tmp_pre_qc_chr.fam")
-echo -e "Summary\tData counts after subset to chr 1-22, X, Y\t${ct_samp_chr}\t${ct_var_chr}" >> "$log_file"
-
 # Deduplicate and set all variant IDs to chr:pos:ref:alt
 # First, if duplicate IDs have different missingness, remove the SNP with
 # more missingness.
-plink2 --bfile "${out_dir}/tmp_pre_qc_chr" \
+plink2 --bfile "${out_dir}/tmp_qc_sexcheck" \
    --missing --freq \
    --make-pgen \
    --out "${out_dir}/tmp_dedup"
@@ -465,7 +468,7 @@ Rscript ${code_dir}/scripts/dedup_miss.R \
    -v "${out_dir}/tmp_dedup.vmiss" \
    -p "${out_dir}/tmp_dedup.pvar" \
    -l "$log_file"
-plink2 --bfile "${out_dir}/tmp_pre_qc_chr" \
+plink2 --bfile "${out_dir}/tmp_qc_sexcheck" \
    --make-bed \
    --exclude "${out_dir}/tmp_dedup_rm.txt" \
    --out "${out_dir}/tmp_dedup_rm"
@@ -476,19 +479,19 @@ plink2 --bfile "${out_dir}/tmp_dedup_rm" \
    --set-all-var-ids @:#:\$r:\$a --new-id-max-allele-len 1000 \
    --rm-dup force-first \
    --make-bed \
-   --out "${out_dir}/pre_qc_chrpos_dedup"
+   --out "${out_dir}/qc_dedup"
 
 check_file_exists "${out_dir}/tmp_dedup_rm.bim"
-check_file_exists "${out_dir}/pre_qc_chrpos_dedup.bim"
+check_file_exists "${out_dir}/qc_dedup.bim"
 ct_dedup_miss=$(awk 'END{print NR}' "${out_dir}/tmp_dedup_rm.bim")
-ct_dedup_arb=$(awk 'END{print NR}' "${out_dir}/pre_qc_chrpos_dedup.bim")
+ct_dedup_arb=$(awk 'END{print NR}' "${out_dir}/qc_dedup.bim")
 dedup_arb_rm=$((ct_dedup_miss - ct_dedup_arb))
 echo -e "SNP-Dedup\tRemove duplicate SNPs arbitrarily\t()\t(${dedup_arb_rm})" >> "$log_file"
 
 # Add summary section to log file
-check_file_exists "${out_dir}/pre_qc_chrpos_dedup.bim"
-ct_var_dedup=$(awk 'END{print NR}' "${out_dir}/pre_qc_chrpos_dedup.bim")
-ct_samp_dedup=$(awk 'END{print NR}' "${out_dir}/pre_qc_chrpos_dedup.fam")
+check_file_exists "${out_dir}/qc_dedup.bim"
+ct_var_dedup=$(awk 'END{print NR}' "${out_dir}/qc_dedup.bim")
+ct_samp_dedup=$(awk 'END{print NR}' "${out_dir}/qc_dedup.fam")
 echo -e "Summary\tData counts after SNP deduplication\t${ct_samp_dedup}\t${ct_var_dedup}" >> "$log_file"
 
 # HWE -------------------------------------------------------------------------
@@ -498,7 +501,7 @@ echo -e "Summary\tData counts after SNP deduplication\t${ct_samp_dedup}\t${ct_va
 orig_build_num=$(echo "$orig_build" | grep -o '[0-9]\+')
 
 # Run HWE on all chr remaining in the file
-chr=($(cut -f1 "${out_dir}/pre_qc_chrpos_dedup.bim" | awk '!seen[$1]++'))
+chr=($(cut -f1 "${out_dir}/qc_dedup.bim" | awk '!seen[$1]++'))
 
 # Perform HWE differentially by chr6 MHC
 hwe_subset=""
@@ -511,7 +514,7 @@ for c in "${chr[@]}"; do
       stop=$(tail -n 1 "${code_dir}/refs/mhc_extended_hg${orig_build_num}.bed" |
          awk -F':' '{gsub(/-.*/, "", $2); print $2}')
 
-      plink2 --bfile "${out_dir}/pre_qc_chrpos_dedup" \
+      plink2 --bfile "${out_dir}/qc_dedup" \
          --chr 6 --from-bp $start --to-bp $stop \
          --make-pgen --out "${out_dir}/tmp_mhc"
 
@@ -519,7 +522,7 @@ for c in "${chr[@]}"; do
       awk '/^#/ {next} {print $3}' "${out_dir}/tmp_mhc.pvar" > \
          "${out_dir}/chr6_mhc_var_id_list.txt"
 
-      plink2 --bfile "${out_dir}/pre_qc_chrpos_dedup" \
+      plink2 --bfile "${out_dir}/qc_dedup" \
          --chr 6 --exclude "${out_dir}/chr6_mhc_var_id_list.txt" \
          --make-pgen --out "${out_dir}/tmp_non_mhc"
 
@@ -563,7 +566,7 @@ for c in "${chr[@]}"; do
 
    else
       echo "Processing chr$c with HWE 1e-6."
-      plink2 --bfile "${out_dir}/pre_qc_chrpos_dedup" \
+      plink2 --bfile "${out_dir}/qc_dedup" \
          --chr "$c" \
          --make-pgen --out "${out_dir}/tmp_chr${c}_no_hwe"
 
@@ -605,19 +608,19 @@ if [ "${#chr[@]}" -gt 1 ]; then
    plink --bfile "${out_dir}/tmp_chr${base_chr}" \
       --merge-list "$merge_list" \
       --keep-allele-order --allow-no-sex --output-chr MT \
-      --make-bed --out "${out_dir}/pre_qc_hwe"
+      --make-bed --out "${out_dir}/qc_final"
 
 else
    echo "Processing only one chr."
    plink --bfile "${out_dir}/tmp_chr${chr[0]}" \
       --keep-allele-order --output-chr MT \
-      --make-bed --out "${out_dir}/pre_qc_hwe"
+      --make-bed --out "${out_dir}/qc_final"
 fi
 
 # Add HWE for all chr preparing to log file
-check_file_exists "${out_dir}/pre_qc_hwe.bim"
-ct_var_hwe=$(awk 'END{print NR}' "${out_dir}/pre_qc_hwe.bim")
-ct_samp_hwe=$(awk 'END{print NR}' "${out_dir}/pre_qc_hwe.fam")
+check_file_exists "${out_dir}/qc_final.bim"
+ct_var_hwe=$(awk 'END{print NR}' "${out_dir}/qc_final.bim")
+ct_samp_hwe=$(awk 'END{print NR}' "${out_dir}/qc_final.fam")
 ct_hwe_rm=$((ct_var_dedup - ct_var_hwe))
 
 # If chr6 was processed, add to log file  and subtract it from summary of

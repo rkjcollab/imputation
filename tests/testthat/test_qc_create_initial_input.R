@@ -78,7 +78,7 @@ run_qc_create_initial_input <- function(dataset = "base") {
     "bash",
     c(
       normalizePath("../../scripts/create_initial_input.sh"),
-      "-i", file.path(qc_dir, "pre_qc_hwe"),
+      "-i", file.path(qc_dir, "qc_final"),
       "-o", out_dir,
       "-c", normalizePath("../.."),
       "-b", "hg19",
@@ -219,9 +219,9 @@ test_that("summary log has expected data counts at each stage", {
 
   n_snps <- nrow(snps)
   prefilt_steps <- c("geno_20", "mono", "geno_5")
-  n_prefilt <- n_snps - sum(snps$removed_at %in% prefilt_steps)
-  n_qc_chr <- n_prefilt - n_removed_at(snps, "qc_chr_subset")
-  n_dedup <- n_qc_chr -
+  n_qc_chr <- n_snps - n_removed_at(snps, "qc_chr_subset")
+  n_prefilt <- n_qc_chr - sum(snps$removed_at %in% prefilt_steps)
+  n_dedup <- n_prefilt -
     n_removed_at(snps, "dedup_miss") - n_removed_at(snps, "dedup_arb")
   n_hwe <- n_dedup - n_removed_at(snps, "hwe")
   n_chr <- n_hwe - n_removed_at(snps, "chr_subset")
@@ -229,11 +229,11 @@ test_that("summary log has expected data counts at each stage", {
 
   expect_equal(get_counts(qc_summary, "Raw data counts"), c(100, n_snps))
   expect_equal(
-    get_counts(qc_summary, "Data counts after pre-filtering"), c(99, n_prefilt)
+    get_counts(qc_summary, "Data counts after subset to chr 1-22, X, Y"),
+    c(100, n_qc_chr)
   )
   expect_equal(
-    get_counts(qc_summary, "Data counts after subset to chr 1-22, X, Y"),
-    c(99, n_qc_chr)
+    get_counts(qc_summary, "Data counts after pre-filtering"), c(99, n_prefilt)
   )
   expect_equal(
     get_counts(qc_summary, "Data counts after SNP deduplication"),
@@ -254,13 +254,13 @@ test_that("intermediate filesets have expected chromosomes", {
   skip_if_missing_tools()
   run <- run_qc_create_initial_input()
 
-  # Current behavior: pre-filtering keeps all chr in input (including chr0),
-  # QC keeps chr 1-22, X, Y through dedup and HWE, and the subset to the chr
-  # list happens after HWE in create_initial_input.sh
-  prefilt <- read_bim(file.path(run$qc_dir, "pre_qc_prefilt.bim"))
-  expect_setequal(unique(prefilt$V1), c("0", "1", "6", "22"))
+  # Current behavior: QC subsets to chr 1-22, X, Y before pre-filtering
+  # (removing chr0), and the subset to the chr list happens after HWE in
+  # create_initial_input.sh
+  prefilt <- read_bim(file.path(run$qc_dir, "qc_prefilt.bim"))
+  expect_setequal(unique(prefilt$V1), c("1", "6", "22"))
 
-  hwe <- read_bim(file.path(run$qc_dir, "pre_qc_hwe.bim"))
+  hwe <- read_bim(file.path(run$qc_dir, "qc_final.bim"))
   expect_setequal(unique(hwe$V1), c("1", "6", "22"))
 })
 
@@ -420,10 +420,10 @@ test_that("extended summary log has expected data counts at each stage", {
   n_snps <- nrow(snps)
   prefilt_steps <- c("geno_20", "mono", "geno_5")
   sex_steps <- c("xhet_5", "yfem_10", "xhet_1", "yfem_2")
-  n_prefilt <- n_snps - sum(snps$removed_at %in% prefilt_steps)
+  n_qc_chr <- n_snps - n_removed_at(snps, "qc_chr_subset")
+  n_prefilt <- n_qc_chr - sum(snps$removed_at %in% prefilt_steps)
   n_sexcheck <- n_prefilt - sum(snps$removed_at %in% sex_steps)
-  n_qc_chr <- n_sexcheck - n_removed_at(snps, "qc_chr_subset")
-  n_dedup <- n_qc_chr -
+  n_dedup <- n_sexcheck -
     n_removed_at(snps, "dedup_miss") - n_removed_at(snps, "dedup_arb")
   n_hwe <- n_dedup - n_removed_at(snps, "hwe")
   n_chr <- n_hwe - n_removed_at(snps, "chr_subset")
@@ -432,15 +432,15 @@ test_that("extended summary log has expected data counts at each stage", {
   # 103 raw, S101 not in ID list, S1 all missing, S102 and S103 fail sex check
   expect_equal(get_counts(qc_summary, "Raw data counts"), c(103, n_snps))
   expect_equal(
+    get_counts(qc_summary, "Data counts after subset to chr 1-22, X, Y"),
+    c(102, n_qc_chr)
+  )
+  expect_equal(
     get_counts(qc_summary, "Data counts after pre-filtering"), c(101, n_prefilt)
   )
   expect_equal(
     get_counts(qc_summary, "Data counts after sex-specific checks"),
     c(99, n_sexcheck)
-  )
-  expect_equal(
-    get_counts(qc_summary, "Data counts after subset to chr 1-22, X, Y"),
-    c(99, n_qc_chr)
   )
   expect_equal(
     get_counts(qc_summary, "Data counts after SNP deduplication"),
@@ -457,7 +457,7 @@ test_that("extended summary log has expected data counts at each stage", {
   expect_equal(get_counts(summary, "Final data counts"), c(99, n_final))
 })
 
-test_that("extended pre_qc_hwe has expected SNPs and samples", {
+test_that("extended qc_final has expected SNPs and samples", {
   skip_if_missing_tools()
   run <- run_qc_create_initial_input("extended")
   snps <- run$snps
@@ -468,13 +468,13 @@ test_that("extended pre_qc_hwe has expected SNPs and samples", {
     is.na(snps$removed_at) |
       snps$removed_at %in% c("chr_subset", "liftover", "strand_amb"),
   ]
-  hwe <- read_bim(file.path(run$qc_dir, "pre_qc_hwe.bim"))
+  hwe <- read_bim(file.path(run$qc_dir, "qc_final.bim"))
   expect_equal(
     sort(paste0(hwe$V1, ":", hwe$V4)),
     sort(paste0(kept$chr, ":", kept$pos))
   )
 
-  fam <- read.table(file.path(run$qc_dir, "pre_qc_hwe.fam"))
+  fam <- read.table(file.path(run$qc_dir, "qc_final.fam"))
   expect_setequal(fam$V2, samples$id[samples$role == "core"])
 })
 
