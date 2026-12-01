@@ -78,7 +78,7 @@ run_qc_create_initial_input <- function(dataset = "base") {
     "bash",
     c(
       normalizePath("../../scripts/create_initial_input.sh"),
-      "-i", file.path(qc_dir, "pre_qc_hwe"),
+      "-i", file.path(qc_dir, "qc_final"),
       "-o", out_dir,
       "-c", normalizePath("../.."),
       "-b", "hg19",
@@ -257,10 +257,10 @@ test_that("intermediate filesets have expected chromosomes", {
   # Current behavior: QC subsets to chr 1-22, X, Y before pre-filtering
   # (removing chr0), and the subset to the chr list happens after HWE in
   # create_initial_input.sh
-  prefilt <- read_bim(file.path(run$qc_dir, "pre_qc_prefilt.bim"))
+  prefilt <- read_bim(file.path(run$qc_dir, "qc_prefilt.bim"))
   expect_setequal(unique(prefilt$V1), c("1", "6", "22"))
 
-  hwe <- read_bim(file.path(run$qc_dir, "pre_qc_hwe.bim"))
+  hwe <- read_bim(file.path(run$qc_dir, "qc_final.bim"))
   expect_setequal(unique(hwe$V1), c("1", "6", "22"))
 })
 
@@ -457,7 +457,7 @@ test_that("extended summary log has expected data counts at each stage", {
   expect_equal(get_counts(summary, "Final data counts"), c(99, n_final))
 })
 
-test_that("extended pre_qc_hwe has expected SNPs and samples", {
+test_that("extended qc_final has expected SNPs and samples", {
   skip_if_missing_tools()
   run <- run_qc_create_initial_input("extended")
   snps <- run$snps
@@ -468,13 +468,13 @@ test_that("extended pre_qc_hwe has expected SNPs and samples", {
     is.na(snps$removed_at) |
       snps$removed_at %in% c("chr_subset", "liftover", "strand_amb"),
   ]
-  hwe <- read_bim(file.path(run$qc_dir, "pre_qc_hwe.bim"))
+  hwe <- read_bim(file.path(run$qc_dir, "qc_final.bim"))
   expect_equal(
     sort(paste0(hwe$V1, ":", hwe$V4)),
     sort(paste0(kept$chr, ":", kept$pos))
   )
 
-  fam <- read.table(file.path(run$qc_dir, "pre_qc_hwe.fam"))
+  fam <- read.table(file.path(run$qc_dir, "qc_final.fam"))
   expect_setequal(fam$V2, samples$id[samples$role == "core"])
 })
 
