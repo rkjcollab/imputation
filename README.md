@@ -222,28 +222,31 @@ bash run_snakemake.sh \
 
 ```
 
+This step downloads, unzips, and filters each chromosome to a VCF file with all
+fields output by imputation (GT, DS, HDS, GP) and the server variant IDs
+(`chr*_clean.vcf.gz`). Then, the files are merged into one set of PLINK2 files
+for all chromosomes (`chr_all_concat.pgen/.pvar/.psam`), with only the server
+GT calls and variants set to chr:pos:ref:alt (except for non-missing variants
+on HLA panels).  A `README.txt` describes the files and the pipeline version.
+To use dosages in PLINK2, import them with `dosage=HDS` from the VCF files, but
+note that by default PLINK2 also recalculates the GT calls so they may be
+different than the server GT calls.
+
 Note that you should use "-c" to set the number of cores used (the default is
 6). For "-c", use the default 6 (or fewer than the number of cores) locally. On
 an HPC, set "-c" to the number of CPUs requested for the job. Filtering in Step
-4 runs one chromosome per 4 cores, each with up to 8G of memory, so
-`--cpus-per-task=16` with `-c 16` and `--mem=48G` filters four chromosomes at
-a time.
+4 runs one chromosome per 2 cores and uses little memory, so
+`--cpus-per-task=32` with `-c 32` and `--mem=32G` filters 16 chromosomes at
+a time. The final merge to PLINK2 files uses up to 16G of memory. Check
+`mean_load` in `chr*_filter_info_and_vcf_files_benchmark.txt` after running as
+a value well below 100% may mean jobs are waiting on the file system so fewer
+chromosomes should be run in parallel.
 
-This downloads, unzips, and filters each chromosome, then merges them into one
-VCF file (`chr_all_concat.vcf.gz`) and one set of PLINK2 files
-(`chr_all_concat.pgen/.pvar/.psam`) in the `imputed_clean_maf*_rsq*` folder.
-
-With `opt: "gt"`, the filtered VCF files keep only genotypes (GT). With
-`opt: "all"`, the filtered VCF files keep all dosage information output by the
-imputation server (e.g., DS, HDS, GP). Either way, the final PLINK2 files keep
-only genotypes (GT).
-
-Each downloaded chr_*.zip file is deleted automatically once it has been
-unzipped. The unzipped chr*.dose.vcf.gz and chr*.info.gz files are kept in the
-imputed folder. Once filtering is complete, recommend keeping the chr*.info.gz
-files for a reference of all variants that were attempted to be imputed and
-deleting the large, unfiltered chr*.dose.vcf.gz files. The filtered VCF and
-PLINK files are kept instead for downstream analyses.
+After being processed, each `chr_*.zip` and `chr*.dose.vcf.gz` file is deleted.
+The `chr*.info.gz` files are kept in the imputed folder as a reference of all
+variants that were attempted to be imputed before filtering. Filtering again
+with different settings requires downloading the results again while they are
+still available on the imputation server.
 
 ### Moving a Project to Another Machine
 
