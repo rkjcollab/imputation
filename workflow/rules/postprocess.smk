@@ -50,15 +50,17 @@ rule filter_info_and_vcf_files:
 
 
 rule filter_info_and_vcf_files_helper:
-    threads: 4
-    resources:
-        mem_mb=8000
+    # bcftools filtering is mostly single-threaded, so use 2 threads (main
+    # thread plus output compression)
+    threads: 2
     input:
         f"{out_dir}/imputed/chr{{chr}}.dose.vcf.gz"
     output:
         f"{out_dir}/imputed_clean_maf{maf}_rsq{rsq}/chr{{chr}}_clean.vcf.gz"
     log:
         f"{out_dir}/imputed_clean_maf{maf}_rsq{rsq}/chr{{chr}}_filter_info_and_vcf_files.log"
+    benchmark:
+        f"{out_dir}/imputed_clean_maf{maf}_rsq{rsq}/chr{{chr}}_filter_info_and_vcf_files_benchmark.txt"
     params:
         script=Path(code_dir, "scripts/filter_info_and_vcf_files.sh")
     shell:
@@ -67,11 +69,8 @@ rule filter_info_and_vcf_files_helper:
             -n {wildcards.chr} \
             -r {rsq} \
             -m {maf} \
-            -p {out_dir}/pre_qc/pre_qc \
             -d {out_dir} \
-            -o {opt} \
             -t {threads} \
-            -g {resources.mem_mb} \
            > {log} 2>&1
         """
 
@@ -86,7 +85,8 @@ rule concat_convert_to_plink:
     output:
         f"{out_dir}/imputed_clean_maf{maf}_rsq{rsq}/chr_all_concat.pvar",
         f"{out_dir}/imputed_clean_maf{maf}_rsq{rsq}/chr_all_concat.psam",
-        f"{out_dir}/imputed_clean_maf{maf}_rsq{rsq}/chr_all_concat.pgen"
+        f"{out_dir}/imputed_clean_maf{maf}_rsq{rsq}/chr_all_concat.pgen",
+        f"{out_dir}/imputed_clean_maf{maf}_rsq{rsq}/README.txt"
     log:
         f"{out_dir}/imputed_clean_maf{maf}_rsq{rsq}/concat_convert_to_plink.log"
     params:
@@ -96,6 +96,11 @@ rule concat_convert_to_plink:
         bash {params.script} \
             -p {out_dir}/pre_qc/pre_qc \
             -d {out_dir}/imputed_clean_maf{maf}_rsq{rsq} \
+            -n "{chr_noY_str}" \
+            -i {imp} \
+            -r {rsq} \
+            -m {maf} \
+            -v {pipeline_version} \
             -t {threads} \
             -g {resources.mem_mb} \
             > {log} 2>&1
