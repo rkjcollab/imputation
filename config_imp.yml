@@ -19,7 +19,6 @@ imp_rsq_filt: "0"  # DEFAULT: "0", filter to apply on imputation server (0, 0.00
 imp_name: "job-name"  # job name for imputation server
 imp_job_id: ""  # should be "job-####-##-###"
 zip_pw: ""  # add from email when imputed job finishes
-opt: "gt"  # DEFAULT: "gt", option for "gt" only or "all" dosage information (much slower)
 use_cont: true  # DEFAULT: true, true to use container, false to use local machine
 cont_engine: "apptainer"  # DEFAULT: "apptainer", container engine to use, either "apptainer" or "docker"
 maf: "0"  # DEFAULT: "0", MAF filter applied after imputation
