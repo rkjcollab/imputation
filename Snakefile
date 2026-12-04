@@ -28,7 +28,8 @@ imp_job_id: str = config["imp_job_id"]
 
 # Required pipeline settings with defaults
 imp_rsq_filt: str = config.get("imp_rsq_filt", "0")
-opt: str = config.get("opt", "gt")
+# Set by run_snakemake.sh from the git tag of the pipeline repo
+pipeline_version: str = config.get("pipeline_version", "unknown")
 use_cont: bool = config.get("use_cont", True)
 sexcheck: list[str] = config.get("sexcheck", ["0.8", "0.2"])
 maf: str = config.get("maf", "0")
