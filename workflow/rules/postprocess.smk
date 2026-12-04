@@ -27,8 +27,9 @@ rule unzip_results:
 rule unzip_results_helper:
     input:
         f"{out_dir}/imputed/chr_{{chr}}.zip"
+    # Unfiltered VCFs are temp files, so each is deleted after it is filtered
     output:
-        f"{out_dir}/imputed/chr{{chr}}.dose.vcf.gz"
+        temp(f"{out_dir}/imputed/chr{{chr}}.dose.vcf.gz")
     log:
         f"{out_dir}/imputed/chr{{chr}}_unzip_results.log"
     params:
