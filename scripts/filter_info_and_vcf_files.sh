@@ -1,91 +1,45 @@
 #!/bin/bash
 
-# TO NOTE: had initially written this to make two filesets - one with
-# genotypes and one that saved dosages. Dosages version was too large
-# to be feasible. If return with time to troubelshoot, should revisit.
-
-# TO NOTE: this script has one option that uses PLINK and another that
-# does  not, so preserves all dosage information in imputed VCF (helpful
-# for keeping HDS after Michigan HLA imputation). This also means that
-# the non-PLINK option is much slower and should only be run if more
-# than GT is needed.
+# Filters the imputed results for one chr by imputation quality (R2) and MAF.
+# The filtered VCF keeps all FORMAT fields output by the imputation server
+# (e.g., GT, DS, HDS, GP) and the server variant IDs.
 
 set -e
 set -u
+set -o pipefail
 
-while getopts n:r:m:p:d:o:t:g: opt; do
+while getopts n:r:m:d:t: opt; do
    case "${opt}" in
       n) chr=${OPTARG};;
       r) rsq=${OPTARG};;
       m) maf=${OPTARG};;
-      p) plink_prefix=${OPTARG};;
       d) dir=${OPTARG};;
-      o) option=${OPTARG};;
       t) threads=${OPTARG};;
-      g) mem_mb=${OPTARG};;
       \?) echo "Invalid option -$OPTARG" >&2
       exit 1;;
    esac
 done
 
-
 # Make out dir
 in_dir="${dir}/imputed"
 out_dir="${dir}/imputed_clean_maf${maf}_rsq${rsq}"
-mkdir -p "${dir}/imputed_clean_maf${maf}_rsq${rsq}"
+mkdir -p "$out_dir"
 
-# Set filter
+# bcftools --threads sets threads in addition to the main thread, so use one
+# less than the threads given to this job
+bcf_threads=$((threads - 1))
+
+# ((typed OR (imputed & R2)) & MAF)
 to_filt="((INFO/TYPED = 1 | (INFO/IMPUTED = 1 & INFO/R2 >= ${rsq})) & INFO/MAF >= ${maf})"
 
-# Filter INFO file, for smaller output with kept variables
-    # ((typed OR (imputed & R2)) & MAF)
-bcftools filter -i \
+# Filter VCF in one pass. Not using IDs since many are '.'
+echo "$(date) Filtering VCF file"
+bcftools view --threads "$bcf_threads" -i \
     "$to_filt" \
-    "${in_dir}/chr${chr}.info.gz" -o "${out_dir}/chr${chr}_clean.info"
+    "${in_dir}/chr${chr}.dose.vcf.gz" \
+    -Oz -o "${out_dir}/chr${chr}_clean.vcf.gz"
 
-# Write out list of RSIDs want to keep
-bcftools query -f '%ID\n' \
-    "${out_dir}/chr${chr}_clean.info" > "${out_dir}/chr${chr}_maf${maf}_rsq${rsq}_snps.txt"
+echo "$(date) Indexing VCF file"
+bcftools index --tbi --threads "$bcf_threads" "${out_dir}/chr${chr}_clean.vcf.gz"
 
-# If option set to use PLINK for only GT
-if [ "$option" = "gt" ]; then
-    # Filter VCF to these IDs using PLINK, keeping GT
-    if [ "$chr" = "X" ]; then
-        # If chrX, PLINK throws error without sex information
-
-        # VCF sample IDs are FID_IID as written by PLINK 1.9 --recode vcf. Make
-        # temp PSAM with correct IDs instead of using delim which errors when
-        # IDs have internal delim
-        awk 'BEGIN{OFS="\t"; print "#IID","SEX"} {print $1"_"$2, $5}' \
-            "${plink_prefix}.fam" > "${out_dir}/tmp_chr${chr}.psam"
-        plink2 --vcf "${in_dir}/chr${chr}.dose.vcf.gz" \
-            --threads "$threads" --memory "$mem_mb" \
-            --export vcf 'bgz' \
-            --extract "${out_dir}/chr${chr}_maf${maf}_rsq${rsq}_snps.txt" \
-            --psam "${out_dir}/tmp_chr${chr}.psam" \
-            --out "${out_dir}/tmp_chr${chr}_clean"
-    else
-        plink2 --vcf "${in_dir}/chr${chr}.dose.vcf.gz" \
-            --threads "$threads" --memory "$mem_mb" \
-            --export vcf 'bgz' \
-            --extract "${out_dir}/chr${chr}_maf${maf}_rsq${rsq}_snps.txt" \
-            --out "${out_dir}/tmp_chr${chr}_clean"
-    fi
-
-# if want to keep all dosage information, use bcftools (much slower)
-elif [ "$option" = "all" ]; then
-    # Filter VCF to these IDs using bcftools
-    # NOTE: will add sex information at conversion to PLINK in later script
-    bcftools view --threads "$threads" --include ID==@"${out_dir}/chr${chr}_maf${maf}_rsq${rsq}_snps.txt" \
-        "${in_dir}/chr${chr}.dose.vcf.gz" \
-        -Oz -o "${out_dir}/tmp_chr${chr}_clean.vcf.gz"
-fi
-
-# Finally, clean up RSIDs that may have appeared more than once, mainly '.' IDs.
-bcftools filter --threads "$threads" -i \
-    "$to_filt" \
-    "${out_dir}/tmp_chr${chr}_clean.vcf.gz" -o "${out_dir}/chr${chr}_clean.vcf.gz"
-tabix "${out_dir}/chr${chr}_clean.vcf.gz"
-
-# Clean up
-rm -f ${out_dir}/tmp_chr${chr}_*
+echo "$(date) Done"

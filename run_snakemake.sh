@@ -92,6 +92,9 @@ cont_engine=$(sed 's/#.*//' "$config" | grep "^cont_engine:" | cut -d':' -f2 | t
 cont_engine=${cont_engine:-apptainer}
 docker_image="ghcr.io/rkjcollab/imputation:1.2.0"  # image used by this release
 
+# Pipeline version for README.txt written with the final output
+pipeline_version=$(git -C "$repo" describe --tags --always --dirty 2>/dev/null || echo "unknown")
+
 # Container paths - fixed here rather than in the config file, and passed to
 # snakemake with --config since the Snakefile needs them inside the container
 plink_dir_cont="/input_data"
@@ -108,12 +111,14 @@ cont_config=(--config \
     "id_list_hwe_dir_cont=${id_list_hwe_dir_cont}" \
     "out_dir_cont=${out_dir_cont}" \
     "qc_dir_cont=${qc_dir_cont}" \
-    "qc_config_cont=${qc_config_dir_cont}/${qc_config_name}")
+    "qc_config_cont=${qc_config_dir_cont}/${qc_config_name}" \
+    "pipeline_version=${pipeline_version}")
 
 if [ "$use_cont" = "false" ]; then
     # Run snakemake on local machine using provided conda environment
-    snakemake --rerun-triggers mtime --snakefile ${repo}/Snakefile \
+    snakemake --rerun-triggers mtime --rerun-incomplete --snakefile ${repo}/Snakefile \
         --configfile ${config_path}/${config_name} \
+        --config "pipeline_version=${pipeline_version}" \
         --cores "$n_cores" "$step" $dry_flag $unlock_flag
 
 elif [ "$use_cont" = "true" ] && [ "$cont_engine" = "docker" ]; then
@@ -152,7 +157,7 @@ elif [ "$use_cont" = "true" ] && [ "$cont_engine" = "docker" ]; then
         -v "${PWD}:${PWD}" \
         -w "${PWD}" \
         "$docker_image" \
-        snakemake --rerun-triggers mtime --snakefile ${repo_cont}/Snakefile \
+        snakemake --rerun-triggers mtime --rerun-incomplete --snakefile ${repo_cont}/Snakefile \
             --configfile ${imp_config_dir_cont}/${config_name} "${cont_config[@]}" \
             --cores "$n_cores" "$step" $dry_flag $unlock_flag
 
@@ -169,7 +174,7 @@ elif [ "$use_cont" = "true" ] && [ "$cont_engine" = "apptainer" ]; then
         --bind "${qc_dir}:${qc_dir_cont}" \
         --bind "${qc_config_path}:${qc_config_dir_cont}" \
         ${repo}/envs/env_imputation.sif \
-        snakemake --rerun-triggers mtime --snakefile ${repo_cont}/Snakefile \
+        snakemake --rerun-triggers mtime --rerun-incomplete --snakefile ${repo_cont}/Snakefile \
             --configfile ${imp_config_dir_cont}/${config_name} "${cont_config[@]}" \
             --cores "$n_cores" "$step" $dry_flag $unlock_flag
 
