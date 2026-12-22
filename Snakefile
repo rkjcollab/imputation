@@ -36,7 +36,7 @@ maf: str = config.get("maf", "0")
 rsq: str = config.get("rsq", "0.3")
 
 # PLINK final merge - blank lets PLINK choose
-plink_mem_mb: str = str(config.get("plink_mem_mb", ""))
+plink_mem_mb: str = str(config.get("plink_mem_mb") or "")
 
 # Required host paths outside container
 plink_prefix: str = config["plink_prefix"]
