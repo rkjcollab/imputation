@@ -23,6 +23,7 @@ use_cont: true  # DEFAULT: true, true to use container, false to use local machi
 cont_engine: "apptainer"  # DEFAULT: "apptainer", container engine to use, either "apptainer" or "docker"
 maf: "0"  # DEFAULT: "0", MAF filter applied after imputation
 rsq: "0.3"  # DEFAULT: "0.3", Rsq filter applied to imputed variants after imputation
+plink_mem_mb: ""  # DEFAULT: "", memory in MB for final PLINK merge - blank lets PLINK choose
 
 ### TODO: Update host paths outside container
 # QC config file with path, shared by all imputations of the same input file

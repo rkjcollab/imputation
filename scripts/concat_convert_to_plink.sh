@@ -7,6 +7,7 @@ set -e
 set -u
 set -o pipefail
 
+mem_mb=""
 while getopts p:d:n:i:r:m:v:t:g: opt; do
    case "${opt}" in
       p) plink_prefix=${OPTARG};;
@@ -25,6 +26,12 @@ done
 
 # Convert to array
 chr=($chr)
+
+# Only set PLINK memory if given, otherwise PLINK chooses
+mem_args=()
+if [ -n "$mem_mb" ]; then
+   mem_args=(--memory "$mem_mb")
+fi
 
 # VCF sample IDs are FID_IID as written by PLINK 1.9 --recode vcf. Make
 # temp PSAM with correct IDs instead of using delim which errors when
@@ -48,7 +55,7 @@ rm -f "${dir}/tmp_merge_list.txt"
 for c in "${chr[@]}"; do
    echo "$(date) Converting chr${c} to PLINK2"
    plink2 --vcf "${dir}/chr${c}_clean.vcf.gz" \
-      --threads "$threads" --memory "$mem_mb" \
+      --threads "$threads" ${mem_args[@]+"${mem_args[@]}"} \
       --make-pgen "${id_args[@]}" \
       --psam "${dir}/tmp_concat.psam" \
       --update-ids "${dir}/tmp_concat_ids.txt" \
@@ -60,7 +67,7 @@ done
 echo "$(date) Merging all chr"
 plink2 --pmerge-list "${dir}/tmp_merge_list.txt" pfile \
    --indiv-sort none \
-   --threads "$threads" --memory "$mem_mb" \
+   --threads "$threads" ${mem_args[@]+"${mem_args[@]}"} \
    --make-pgen \
    --out "${dir}/chr_all_concat"
 
