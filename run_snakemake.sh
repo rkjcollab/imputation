@@ -59,8 +59,13 @@ config_path=$(dirname "$config")
 
 # Get values set in config files
     # Note that grep only works on simple, single-level .yml file. Using "yq"
-    # would be better, but requires tool to be available outside of container
-qc_config=$(sed 's/#.*//' "$config" | grep "^qc_config:" | cut -d':' -f2 | tr -d ' "')
+    # would be better, but requires tool to be available outside of container.
+    # Strips the key, surrounding whitespace and quotes, keeping inner spaces.
+get_val() {
+    sed 's/#.*//' "$2" | grep "^$1:" | \
+        sed -E "s/^$1:[[:space:]]*//; s/[[:space:]]*$//; s/^[\"']//; s/[\"']$//"
+}
+qc_config=$(get_val qc_config "$config")
 if [ -z "$qc_config" ] || [ ! -f "$qc_config" ]; then
     echo "Config file must set qc_config to the path of an existing QC config file"
     exit 1
@@ -68,27 +73,27 @@ fi
 qc_config_name=$(basename "$qc_config")
 qc_config_path=$(dirname "$qc_config")
 
-plink_prefix=$(sed 's/#.*//' "$qc_config" | grep "^plink_prefix:" | cut -d':' -f2 | tr -d ' "')
+plink_prefix=$(get_val plink_prefix "$qc_config")
 plink_dir=$(dirname "$plink_prefix")
 
-id_list=$(sed 's/#.*//' "$qc_config" | grep "^id_list:" | cut -d':' -f2 | tr -d ' "')
+id_list=$(get_val id_list "$qc_config")
 id_list_dir=$(dirname "$id_list")
 
-id_list_hwe=$(sed 's/#.*//' "$qc_config" | grep "^id_list_hwe:" | cut -d':' -f2 | tr -d ' "')
+id_list_hwe=$(get_val id_list_hwe "$qc_config")
 id_list_hwe_dir=$(dirname "$id_list_hwe")
 
 # QC output dir is shared by all imputation runs, so create it if needed for
 # the container mounts
-qc_out_dir=$(sed 's/#.*//' "$qc_config" | grep "^qc_out_dir:" | cut -d':' -f2 | tr -d ' "')
+qc_out_dir=$(get_val qc_out_dir "$qc_config")
 qc_dir="${qc_out_dir}/qc"
 mkdir -p "$qc_dir"
 
-out_dir=$(sed 's/#.*//' "$config" | grep "^out_dir:" | cut -d':' -f2 | tr -d ' "')
+out_dir=$(get_val out_dir "$config")
 # Create output dir if needed for the container mounts
 mkdir -p "$out_dir"
-repo=$(sed 's/#.*//' "$config" | grep "^repo:" | cut -d':' -f2 | tr -d ' "')
-use_cont=$(sed 's/#.*//' "$config" | grep "^use_cont:" | cut -d':' -f2 | tr -d ' "')
-cont_engine=$(sed 's/#.*//' "$config" | grep "^cont_engine:" | cut -d':' -f2 | tr -d ' "')
+repo=$(get_val repo "$config")
+use_cont=$(get_val use_cont "$config")
+cont_engine=$(get_val cont_engine "$config")
 cont_engine=${cont_engine:-apptainer}
 docker_image="ghcr.io/rkjcollab/imputation:1.2.0"  # image used by this release
 
@@ -116,8 +121,8 @@ cont_config=(--config \
 
 if [ "$use_cont" = "false" ]; then
     # Run snakemake on local machine using provided conda environment
-    snakemake --rerun-triggers mtime --rerun-incomplete --snakefile ${repo}/Snakefile \
-        --configfile ${config_path}/${config_name} \
+    snakemake --rerun-triggers mtime --rerun-incomplete --snakefile "${repo}/Snakefile" \
+        --configfile "${config_path}/${config_name}" \
         --config "pipeline_version=${pipeline_version}" \
         --cores "$n_cores" "$step" $dry_flag $unlock_flag
 
@@ -158,7 +163,7 @@ elif [ "$use_cont" = "true" ] && [ "$cont_engine" = "docker" ]; then
         -w "${PWD}" \
         "$docker_image" \
         snakemake --rerun-triggers mtime --rerun-incomplete --snakefile ${repo_cont}/Snakefile \
-            --configfile ${imp_config_dir_cont}/${config_name} "${cont_config[@]}" \
+            --configfile "${imp_config_dir_cont}/${config_name}" "${cont_config[@]}" \
             --cores "$n_cores" "$step" $dry_flag $unlock_flag
 
 elif [ "$use_cont" = "true" ] && [ "$cont_engine" = "apptainer" ]; then
@@ -173,9 +178,9 @@ elif [ "$use_cont" = "true" ] && [ "$cont_engine" = "apptainer" ]; then
         --bind "${out_dir}:${out_dir_cont}" \
         --bind "${qc_dir}:${qc_dir_cont}" \
         --bind "${qc_config_path}:${qc_config_dir_cont}" \
-        ${repo}/envs/env_imputation.sif \
+        "${repo}/envs/env_imputation.sif" \
         snakemake --rerun-triggers mtime --rerun-incomplete --snakefile ${repo_cont}/Snakefile \
-            --configfile ${imp_config_dir_cont}/${config_name} "${cont_config[@]}" \
+            --configfile "${imp_config_dir_cont}/${config_name}" "${cont_config[@]}" \
             --cores "$n_cores" "$step" $dry_flag $unlock_flag
 
 else

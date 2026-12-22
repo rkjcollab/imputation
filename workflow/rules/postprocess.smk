@@ -1,8 +1,9 @@
 rule download_results:
     threads: 4
-    # Zips are temp files so each is deleted after being unzipped
+    # Zips and their md5s are temp files so each is deleted after being unzipped
     output:
-        temp([f"{out_dir}/imputed/chr_{c}.zip" for c in chr_noY])
+        temp([f"{out_dir}/imputed/chr_{c}.zip" for c in chr_noY]),
+        temp([f"{out_dir}/imputed/chr_{c}.zip.md5" for c in chr_noY])
     log:
         f"{out_dir}/imputed/download_results.log"
     params:
@@ -26,7 +27,8 @@ rule unzip_results:
 
 rule unzip_results_helper:
     input:
-        f"{out_dir}/imputed/chr_{{chr}}.zip"
+        f"{out_dir}/imputed/chr_{{chr}}.zip",
+        f"{out_dir}/imputed/chr_{{chr}}.zip.md5"
     # Unfiltered VCFs are temp files, so each is deleted after it is filtered
     output:
         temp(f"{out_dir}/imputed/chr{{chr}}.dose.vcf.gz")
