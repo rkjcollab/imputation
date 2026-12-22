@@ -81,8 +81,9 @@ rule filter_info_and_vcf_files_helper:
 rule concat_convert_to_plink:
     # Runs alone after all filter jobs, so uses all cores given to snakemake
     threads: workflow.cores
+    # Memory matches plink_mem_mb when set
     resources:
-        mem_mb=16000
+        mem_mb=int(plink_mem_mb) if plink_mem_mb else 16000
     input:
         [f"{out_dir}/imputed_clean_maf{maf}_rsq{rsq}/chr{c}_clean.vcf.gz" for c in chr_noY]
     output:
@@ -105,6 +106,6 @@ rule concat_convert_to_plink:
             -m {maf} \
             -v {pipeline_version} \
             -t {threads} \
-            -g {resources.mem_mb} \
+            -g "{plink_mem_mb}" \
             > {log} 2>&1
         """
