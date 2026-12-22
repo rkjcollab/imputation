@@ -45,7 +45,7 @@ rule qc:
         # Run
         shell(cmd)
         # Keep a record of the QC settings used
-        shell(f"cp {qc_config_path} {qc_dir}/config_qc_used.yml")
+        shell(f"cp '{qc_config_path}' {qc_dir}/config_qc_used.yml")
 
 
 # Need "" around chr_str to keep all as single input
@@ -74,7 +74,7 @@ rule create_initial_input:
             > {log} 2>&1
 
         # Keep a record of the imputation settings used
-        cp {imp_config_path} {out_dir}/pre_qc/config_imp_used.yml
+        cp "{imp_config_path}" {out_dir}/pre_qc/config_imp_used.yml
         """
 
 
